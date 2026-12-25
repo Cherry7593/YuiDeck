@@ -17,7 +17,7 @@ YuiDeck is a browser-only app for people facing an everyday choice: quit a job, 
 - **Side-by-side lanes.** Each agent's status, steps, position and score appear as it works.
 - **Outside agents.** Three agent sites are suggested. You can also paste any agent site's address or JSON to have its public files checked. Its code is never run.
 - **Consent that fails closed.** A card names the site, the reason, the message and the fields. Only **Allow once** counts. Esc, closing the card, an error or 2 minutes of silence all mean no.
-- **Locked decisions.** After you confirm, a decision becomes a record with a SHA-256 fingerprint. You can download it, and **Verify** shows whether it was changed. The fingerprint reveals edits. It does not prove who made the record.
+- **Locked decisions.** After you confirm, a decision becomes a record with a SHA-256 fingerprint. **Verify** checks that the record still matches the fingerprint stored with it. Someone who can edit this browser's storage could replace both, so download a copy if it matters. The fingerprint does not prove who made the record.
 
 ## Architecture
 
@@ -45,6 +45,7 @@ Everything runs in the page: the official runtime (`runtime/`, unmodified) loads
 | `js/deck-store.js` | State and rules, with no DOM code |
 | `js/live.js` | Connects the runtime's events, consent and confirmation to the page |
 | `js/privacy.js`, `js/consent.js`, `js/external-agent.js` | Field rules, fail-closed consent, outside-agent checks |
+| `js/fetch-guard.js`, `js/key-cookie.js` | The network boundary, and keeping keys out of cookies |
 | `js/demos.js`, `js/replay.js` | The scripted replays |
 | `runtime/`, `tools/`, `templates/` | Copies from the official repository |
 
@@ -69,11 +70,12 @@ The bridge is open to every site, so its reads return only the published example
 
 ## Security and `sly_data`
 
-- The private fields shown on the page are samples. The runtime carries them beside a message and never puts them in a prompt. A partner gets only the fields the published rule names.
-- YuiDeck also refuses a partner request whose text contains one of the private values word for word. It cannot recognise a reworded one, so read the message on the card.
-- What you type in the chat goes to the AI provider you chose.
-- Your key is stored by the runtime in this browser and sent only to that provider. On `localhost` and `127.0.0.1` the runtime also keeps it in a local cookie, so use a low-limit key for local tests and delete the setup afterwards.
-- After you allow a partner, your browser loads that site's files and its bridge page, which can load that site's own scripts in its own frame.
+- The private fields shown on the page are samples. The runtime carries them beside a message and does not put them in a prompt. A partner gets only the fields the published rule names.
+- If you type one of the blocked values, or something shaped like an API key, YuiDeck removes it before the message reaches the runtime. A partner request that contains one is refused. This catches exact values only, not reworded ones, so read the message on the card.
+- Everything else you type in the chat goes to the AI provider you chose.
+- `js/fetch-guard.js` sits under every request the page makes. It allows this site, your AI provider and the partner you just approved, refuses that partner's redirects, and closes again when the message ends. If a partner's agents name a further site, YuiDeck refuses it.
+- Your key is stored by the runtime in this browser and sent only to that provider. On `localhost` and `127.0.0.1` the runtime also writes it to a cookie, which YuiDeck deletes straight away. Use a low-limit key for local tests all the same.
+- After you allow a partner, your browser also opens that site's bridge page in a hidden frame. That page runs its own scripts and can make its own requests, such as analytics. YuiDeck cannot see or stop those.
 - The page sets a Content Security Policy with Trusted Types.
 - YuiDeck is a thinking aid. It does not give medical, legal or financial advice.
 
