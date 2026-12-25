@@ -138,7 +138,7 @@ input[type="text"], textarea {
 .cockpit { display: grid; grid-template-columns: 232px minmax(0, 1fr) 384px; align-items: start; }
 .squad, .dock { position: sticky; top: var(--bar); height: calc(100dvh - var(--bar)); }
 .squad { display: grid; align-content: start; gap: 24px; padding: 20px 16px; overflow-y: auto; border-right: 1px solid var(--line); }
-main { display: grid; gap: 20px; min-width: 0; padding: 24px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; padding: 24px; }
 main:focus { outline: none; }
 
 .squad-lead { margin: 10px 0 12px; font-size: 13px; color: var(--muted); }
@@ -168,6 +168,7 @@ main:focus { outline: none; }
 .s-error { border-color: var(--no); color: var(--no); }
 
 /* Decision */
+.decision, .decision-head, .verdict, .demos { grid-template-columns: minmax(0, 1fr); }
 .decision { display: grid; gap: 18px; }
 .decision-head { display: grid; gap: 14px; }
 h1 { max-width: 24ch; font-size: clamp(26px, 2.6vw, 38px); font-weight: 700; line-height: 1.15; letter-spacing: -0.015em; text-wrap: balance; }
@@ -190,7 +191,6 @@ h1.long { max-width: 44ch; font-size: clamp(20px, 1.8vw, 26px); line-height: 1.2
   border-top: 3px solid var(--role);
   border-radius: var(--radius);
   background: var(--panel);
-  overflow-wrap: break-word;
 }
 .lane.r-peer { grid-column: 1 / -1; min-height: 0; }
 .lane header { display: flex; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; align-items: center; }
@@ -348,9 +348,9 @@ h1.long { max-width: 44ch; font-size: clamp(20px, 1.8vw, 26px); line-height: 1.2
 @media (max-width: 1279px) {
   .cockpit { grid-template-columns: minmax(0, 1fr) 372px; }
   .squad { grid-column: 1 / -1; grid-row: 2; position: static; height: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 0; border-top: 1px solid var(--line); padding: 24px; }
-  .lanes { grid-template-columns: 1fr; }
+  .lanes { grid-template-columns: minmax(0, 1fr); }
   .lane { min-height: 0; }
-  .privacy { grid-template-columns: 1fr; }
+  .privacy { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 899px) {
   .topbar { position: static; flex-wrap: wrap; padding: 10px 16px; }
@@ -364,7 +364,7 @@ h1.long { max-width: 44ch; font-size: clamp(20px, 1.8vw, 26px); line-height: 1.2
   #agent-app [data-ns-slot="settings"] { max-height: none; }
   #agent-app [data-ns-slot="chat"] { flex: none; height: 440px; }
   .squad { order: 3; grid-row: auto; grid-template-columns: 1fr; padding: 20px 16px; }
-  .scorecard { grid-template-columns: 1fr; }
+  .scorecard { grid-template-columns: minmax(0, 1fr); }
   main button { min-height: 44px; }
   .facts { grid-template-columns: 1fr; gap: 2px; }
   .facts dd { margin-bottom: 10px; }
