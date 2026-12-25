@@ -49,6 +49,18 @@ export function privateValuesIn(text, values, rule = PARTNER_RULE) {
   });
 }
 
+// Replace blocked values in text, so one typed into the chat or a note goes no further.
+// This catches the exact value only, not a reworded one.
+export function redactPrivate(text, values, rule = PARTNER_RULE) {
+  let result = String(text ?? "");
+  for (const name of splitFields(values, rule).blocked) {
+    const value = String(values[name] ?? "").trim();
+    if (value.length < 6) continue;
+    result = result.replace(new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[private field removed]");
+  }
+  return result;
+}
+
 const KEY_SHAPES = /\b(?:sk-[A-Za-z0-9_-]{8,}|otk_[A-Za-z0-9_-]{8,}|gsk_[A-Za-z0-9]{8,}|hf_[A-Za-z0-9]{8,}|xai-[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{10,})|\bBearer\s+\S+/g;
 
 // Remove anything shaped like an API key. Every audit entry and stored text goes through

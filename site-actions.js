@@ -71,7 +71,7 @@ export function siteActions(store) {
     },
     {
       name: "lock_final_decision",
-      description: "Lock the decision on the page into a permanent record with a SHA-256 fingerprint. It cannot be undone. Call it only when the visitor asks to lock, finalize or archive. The page asks them to confirm, so do not ask in chat.",
+      description: "Lock the decision on the page into a read-only record with a SHA-256 fingerprint. It cannot be unlocked. Call it only when the visitor asks to lock, finalize or archive. The page asks them to confirm, so do not ask in chat.",
       effect: "irreversible",
       inputSchema: {
         type: "object",

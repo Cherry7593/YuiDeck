@@ -45,7 +45,7 @@ export async function askConsent({ site, requestText = "", sent = [], blocked = 
       row("Address", h("code", {}, site.origin)),
       row("Why", inspect ? "Read its public agent files so you can review them" : (site.purpose || "One of the agents asked for its help")),
       requestText ? row("Message", requestText) : null,
-      row("Will be sent", inspect ? "Nothing from this page. Only a request for its public files." : (sent.length ? chips(sent, "ok") : "Only the message")),
+      row("May be sent", inspect ? "Nothing from this page. Only a request for its public files." : (sent.length ? chips(sent, "ok") : "Only the message")),
       row("Blocked", chips(blocked, "no"))),
     h("p", { class: "hint" }, "This allows one contact. Closing this card, or no answer within 2 minutes, means no."),
   ].filter(Boolean);
@@ -57,12 +57,14 @@ export async function askConsent({ site, requestText = "", sent = [], blocked = 
 export function askLock(preview, signal, { simulated = false } = {}) {
   const body = [
     simulated ? h("p", { class: "banner" }, "Demo replay. A demo record stays in this tab only.") : null,
-    h("p", {}, "This saves a permanent record with a fingerprint that shows any later change. It can't be edited or unlocked."),
+    h("p", {}, "This saves a read-only record with a fingerprint. You can't unlock it or edit it here."),
     h("dl", { class: "facts" },
       row("Decision", preview.question),
       row("Verdict", h("strong", {}, VERDICTS[preview.verdict])),
       row("Reason", preview.rationale),
-      row("Saved to", `This browser only, on ${location.host}`)),
+      row("Also saved", [`${Object.keys(preview.positions).length} positions`, preview.scorecard ? "the scorecard" : null, `${preview.notes.length} notes`].filter(Boolean).join(", ")),
+      row("Saved to", simulated ? "This tab only" : `This browser only, on ${location.host}`)),
+    h("details", {}, h("summary", {}, "See everything it saves"), h("pre", {}, JSON.stringify(preview, null, 2))),
   ].filter(Boolean);
   return ask({ title: "Lock this decision?", body, yes: "Lock decision", no: "Cancel", signal });
 }

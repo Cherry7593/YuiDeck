@@ -10,4 +10,9 @@ function browserStorage() {
   }
 }
 
-export const deck = new DeckStore({ storage: typeof document === "undefined" ? null : browserStorage() });
+const locks = typeof document === "undefined" ? null : navigator.locks;
+
+export const deck = new DeckStore({
+  storage: typeof document === "undefined" ? null : browserStorage(),
+  exclusive: locks ? (task) => locks.request("yuideck-archive", task) : undefined,
+});

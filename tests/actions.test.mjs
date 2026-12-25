@@ -176,7 +176,7 @@ test("a replay ends locked only after a yes, and never saves to storage", async 
     assert.equal(deck.archive.length, lock ? 1 : 0);
     assert.equal(Boolean(deck.lane(PEER_SITES[0].url)), consent === "allow");
     assert.equal(deck.audit.every((entry) => entry.simulated), true);
-    if (lock) assert.deepEqual(JSON.parse(saved.get("yuideck-archive-v1")), []);
+    assert.equal(saved.size, 0, "a demo never touches the stored records");
   }
 });
 

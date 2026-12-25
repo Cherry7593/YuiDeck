@@ -3,7 +3,7 @@
 import { ROLES } from "./deck-store.js";
 import { askFailClosed } from "./consent.js";
 import { PEER_SITES } from "./presets.js";
-import { privateValuesIn, splitFields } from "./privacy.js";
+import { privateValuesIn, redactKeys, redactPrivate, splitFields } from "./privacy.js";
 
 const NETWORK = "yui_deck";
 const LOCK_ACTION = "lock_final_decision";
@@ -18,8 +18,19 @@ const TOOL_WORDS = {
 
 const siteOf = (host) => PEER_SITES.find((site) => site.host === host) || null;
 
+// A turn that never started. The chat shows the reason as its answer.
+function refusedTurn(reason) {
+  return {
+    steer: () => false,
+    async *[Symbol.asyncIterator]() {
+      throw new Error(reason);
+    },
+  };
+}
+
 export class LiveDeck {
-  constructor({ engine, deck, askConsent, askLock, onRunStart = () => {} }) {
+  constructor({ engine, deck, askConsent, askLock, guard = null, onRunStart = () => {} }) {
+    this.guard = guard;
     this.engine = engine;
     this.deck = deck;
     this.askConsent = askConsent;
@@ -34,7 +45,30 @@ export class LiveDeck {
     engine.onConsent = (info) => this.consent(info);
     engine.onActionConfirm = (items) => this.confirm(items);
     engine.trace.addEventListener("event", (event) => this.follow(event.detail));
+    this.startTurn = engine.streamTurn.bind(engine);
+    engine.streamTurn = (text, options) => this.streamTurn(text, options);
     this.seedPrivateContext();
+  }
+
+  // Every chat message passes here before the runtime traces it or a model reads it.
+  streamTurn(text, options) {
+    const { deck, engine } = this;
+    if (deck.running) return refusedTurn("The agents are still working on your last message.");
+    // The model must not carry the last decision's chat into a new one.
+    if (deck.mode === "replay" || deck.locked) {
+      engine.resetHistory();
+      this.seedPrivateContext();
+    }
+    const stream = this.startTurn(this.scrub(text), options);
+    const steer = stream.steer;
+    stream.steer = (more) => steer(this.scrub(more));
+    return stream;
+  }
+
+  scrub(text) {
+    const safe = redactPrivate(redactKeys(text), this.deck.privateContext);
+    if (safe !== String(text)) this.deck.log({ type: "firewall", decision: "Blocked", detail: "Removed a key or a private value from your message before the AI model read it" });
+    return safe;
   }
 
   // The runtime carries these fields beside each message. It never puts them in a prompt,
@@ -45,7 +79,13 @@ export class LiveDeck {
 
   async consent(info) {
     const { deck } = this;
-    const site = siteOf(info.peerOrigin) || { name: info.peerLabel || info.peerOrigin, host: info.peerOrigin, origin: info.peerOrigin, url: `host:${info.peerOrigin}`, purpose: "" };
+    const site = siteOf(info.peerOrigin);
+    // Anything else was named by a partner's own files. The page cannot see which rule or
+    // full payload would apply to it, so it cannot show an honest card.
+    if (!site || info.kind !== "network") {
+      deck.log({ type: "firewall", decision: "Blocked", detail: `An outside agent wanted to contact ${info.peerOrigin}, which is not on YuiDeck's list` });
+      return "decline";
+    }
     const { sent, blocked } = splitFields(deck.privateContext);
     const leaking = privateValuesIn(info.requestText, deck.privateContext);
     if (leaking.length) {
@@ -56,7 +96,8 @@ export class LiveDeck {
     deck.setStatus(site.url, "waiting", "Needs your approval first");
     const answer = await askFailClosed((signal) => this.askConsent({ site, requestText: info.requestText, sent, blocked, simulated: false }, signal));
     const allowed = answer === "allow";
-    deck.log({ type: "consent", decision: allowed ? "Allowed" : "Declined", origin: site.origin, detail: allowed ? "Sent with the message" : "Nothing was sent", fields: allowed ? sent : [] });
+    deck.log({ type: "consent", decision: allowed ? "Allowed" : "Declined", origin: site.origin, detail: allowed ? "May be sent with the message" : "Nothing was sent", fields: allowed ? sent : [] });
+    if (allowed) this.guard?.grant(site.host);
     if (allowed) deck.log({ type: "firewall", decision: "Blocked", origin: site.origin, detail: "Private fields held back", fields: blocked });
     deck.setStatus(site.url, allowed ? "thinking" : "idle", allowed ? "" : "You declined, so it was not asked");
     return answer;
@@ -98,6 +139,8 @@ export class LiveDeck {
         this.onRunStart();
         deck.beginRun(event.input);
       } else if (phase === "end") {
+        // An approval covers one message.
+        this.guard?.revokeAll();
         deck.endRun(event.status === "error" ? event.error : "");
       }
       return;
@@ -117,14 +160,17 @@ export class LiveDeck {
       if (lane && event.text) deck.setAnswer(lane, event.text);
       return;
     }
-    if (kind === "remote_fetch" && phase === "end" && event.status === "error") {
+    if (["remote_fetch", "remote_call"].includes(kind) && phase === "end") {
       const site = siteOf(event.peerOrigin);
-      if (site) deck.setStatus(site.url, "error", event.error);
+      const failed = event.status === "error";
+      if (site && failed) deck.setStatus(site.url, "error", event.error);
+      if (site && (failed || kind === "remote_call")) deck.log({ type: "contact", decision: failed ? "Failed" : "Done", origin: site.origin, detail: failed ? event.error : "It answered" });
       return;
     }
     if (kind !== "tool") return;
     const lane = this.agents.get(event.parent) ?? null;
     const words = TOOL_WORDS[event.tool];
+    if (phase === "start" && event.tool === "website_record_role_position" && event.args?.role !== lane) deck.refuseMisfiled(event.args ?? {});
     if (phase === "start" && lane) {
       deck.setStatus(lane, "tool", words || "Using a tool");
       if (words) deck.addEvent(lane, words);

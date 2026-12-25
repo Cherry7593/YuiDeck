@@ -2,7 +2,7 @@
 // the demo replay and the tests all use this one class.
 //
 // Operations that can be refused return {ok: false, reason} and change nothing.
-import { PARTNER_RULE, redactKeys, sampleValues, splitFields } from "./privacy.js";
+import { PARTNER_RULE, redactKeys, redactPrivate, sampleValues, splitFields } from "./privacy.js";
 import { PEER_SITES } from "./presets.js";
 
 export const ROLES = Object.freeze({
@@ -32,9 +32,11 @@ export const ARCHIVE_KEY = "yuideck-archive-v1";
 const MAX_AUDIT = 60;
 const MAX_TIMELINE = 12;
 const MAX_NOTES = 20;
-const MAX_ARCHIVE = 30;
 
-const clean = (text, limit) => redactKeys(text).replace(/\s+/g, " ").trim().slice(0, limit);
+// Everything the deck stores passes through here, so keys and private values never reach
+// an agent's read, a record or the log.
+const SAMPLES = sampleValues();
+const clean = (text, limit) => redactPrivate(redactKeys(text).replace(/\s+/g, " "), SAMPLES).trim().slice(0, limit);
 const cleanList = (list, limit) => (Array.isArray(list) ? list : []).map((item) => clean(item, limit)).filter(Boolean);
 const copy = (value) => (value === undefined ? null : JSON.parse(JSON.stringify(value)));
 
@@ -52,7 +54,21 @@ export async function sha256(text) {
   return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-// True when a locked record still matches its fingerprint.
+const isText = (value) => typeof value === "string";
+const isTextList = (value) => Array.isArray(value) && value.every(isText);
+
+// Whether something read from storage has the shape the page draws.
+function isRecord(record) {
+  const card = record?.scorecard;
+  return record?.schema === "yuideck-decision/1"
+    && Object.hasOwn(VERDICTS, String(record.verdict))
+    && [record.question, record.rationale, record.locked_at].every(isText)
+    && Number.isFinite(Date.parse(record.locked_at))
+    && /^[0-9a-f]{64}$/.test(isText(record.sha256) ? record.sha256 : "")
+    && (card === null || (typeof card === "object" && isTextList(card.risks) && isTextList(card.next_steps)));
+}
+
+// True when a locked record still matches the fingerprint stored with it.
 export async function verifyRecord(record) {
   const { sha256: fingerprint, ...body } = record || {};
   return typeof fingerprint === "string" && (await sha256(canonicalJson(body))) === fingerprint;
@@ -63,8 +79,10 @@ function newLane(id, kind, name, job, extra = {}) {
 }
 
 export class DeckStore {
-  constructor({ storage = null, now = () => new Date() } = {}) {
+  constructor({ storage = null, now = () => new Date(), exclusive = (task) => task() } = {}) {
     this.storage = storage;
+    // Runs a task while no other tab saves a record.
+    this.exclusive = exclusive;
     this.now = now;
     this.listeners = new Set();
     this.version = 0;
@@ -74,6 +92,9 @@ export class DeckStore {
     this.privateContext = sampleValues();
     this.archive = this.#loadArchive();
     this.approval = null;
+    this.epoch = 0; // rises with each new decision
+    this.noteSequence = 0;
+    this.misfiled = new Set();
     this.#clearDecision("live");
   }
 
@@ -88,6 +109,7 @@ export class DeckStore {
   }
 
   #clearDecision(mode) {
+    this.epoch += 1;
     this.mode = mode;
     this.question = "";
     this.notes = [];
@@ -170,7 +192,13 @@ export class DeckStore {
     this.#changed();
   }
 
+  // An agent was seen recording a position under another role's name. Refuse that call.
+  refuseMisfiled(args) {
+    this.misfiled.add(canonicalJson(args));
+  }
+
   recordPosition(args) {
+    if (this.misfiled.delete(canonicalJson(args))) return { ok: false, reason: "Use your own role. Each agent fills only its own lane.", field: "role" };
     if (this.locked) return { ok: false, reason: "This decision is locked. Start a new decision to change it." };
     const lane = Object.hasOwn(ROLES, args.role) ? this.lane(args.role) : null;
     if (!lane) return { ok: false, reason: "Unknown role.", field: "role" };
@@ -204,7 +232,7 @@ export class DeckStore {
     const text = clean(args.text, 400);
     if (!text) return { ok: false, reason: "The note is empty.", field: "text" };
     if (this.notes.length >= MAX_NOTES) return { ok: false, reason: `A decision holds at most ${MAX_NOTES} notes.` };
-    const note = { id: `note-${this.notes.length + 1}`, kind: args.kind === "constraint" ? "constraint" : "note", text };
+    const note = { id: `note-${++this.noteSequence}`, kind: args.kind === "constraint" ? "constraint" : "note", text };
     this.notes.push(note);
     this.#changed();
     return { ok: true, note: copy(note), notes: copy(this.notes) };
@@ -244,6 +272,8 @@ export class DeckStore {
     this.approval = canonicalJson(preview);
   }
 
+  // Saves the record even when the visitor has moved on to another decision meanwhile, since
+  // they confirmed it. Only the decision it belongs to becomes locked on the page.
   async lockDecision(args) {
     const approval = this.approval;
     this.approval = null;
@@ -253,52 +283,60 @@ export class DeckStore {
     if (approval !== canonicalJson(check.preview)) {
       return { ok: false, reason: "The debate changed while the visitor was confirming. Nothing was locked." };
     }
-    const lockedAt = this.now().toISOString();
-    const body = {
-      schema: "yuideck-decision/1",
-      ...check.preview,
-      source: this.mode === "replay" ? "demo" : "live",
-      locked_at: lockedAt,
-      previous_sha256: this.archive[0]?.sha256 ?? null,
-    };
-    // Mark it locked before the hash is ready, so nothing can change meanwhile.
-    this.locked = body;
+    const demo = this.mode === "replay";
+    const { epoch } = this;
+    const draft = { schema: "yuideck-decision/1", ...check.preview, source: demo ? "demo" : "live", locked_at: this.now().toISOString() };
+    // Mark it locked before the fingerprint is ready, so nothing can change meanwhile.
+    this.locked = draft;
     try {
-      const record = { ...body, sha256: await sha256(canonicalJson(body)) };
-      this.locked = record;
-      this.archive = [record, ...this.archive].slice(0, MAX_ARCHIVE);
-      this.#saveArchive();
-      this.log({ type: "lock", decision: "Confirmed", detail: `Locked as ${VERDICTS[record.verdict]}. Fingerprint ${record.sha256.slice(0, 12)}`, simulated: record.source === "demo" });
-      return { ok: true, record: copy(record) };
+      const { record, saved } = demo ? { record: await this.#seal(draft, null), saved: false } : await this.exclusive(() => this.#saveRecord(draft));
+      if (demo) this.archive = [record, ...this.archive];
+      if (this.epoch === epoch) this.locked = record;
+      const where = demo || saved ? "" : " This browser could not store it, so download it before you close the page.";
+      this.log({ type: "lock", decision: "Confirmed", detail: `Locked as ${VERDICTS[record.verdict]}. Fingerprint ${record.sha256.slice(0, 12)}.${where}`, simulated: demo });
+      return { ok: true, saved_in_browser: saved, record: copy(record) };
     } catch (error) {
-      this.locked = null;
+      if (this.epoch === epoch) this.locked = null;
       this.#changed();
       throw error;
     }
   }
 
-  #loadArchive() {
+  async #seal(draft, previous) {
+    const body = { ...draft, previous_sha256: previous };
+    return { ...body, sha256: await sha256(canonicalJson(body)) };
+  }
+
+  // Read the stored records again first: another tab may have added some.
+  async #saveRecord(draft) {
+    const known = new Map([...this.#loadArchive(), ...this.archive.filter((record) => record.source === "live")].map((record) => [record.sha256, record]));
+    const live = [...known.values()].sort((a, b) => b.locked_at.localeCompare(a.locked_at));
+    const record = await this.#seal(draft, live[0]?.sha256 ?? null);
+    const next = [record, ...live];
+    this.archive = [...next, ...this.archive.filter((item) => item.source === "demo")];
     try {
-      const saved = JSON.parse(this.storage?.getItem(ARCHIVE_KEY) || "[]");
-      return Array.isArray(saved) ? saved.filter((record) => record?.schema === "yuideck-decision/1") : [];
+      this.storage.setItem(ARCHIVE_KEY, JSON.stringify(next));
+      return { record, saved: true };
     } catch {
-      return [];
+      return { record, saved: false };
     }
   }
 
-  // Demo records stay in this tab.
-  #saveArchive() {
+  // A record that is damaged or was edited out of shape is left out, so it cannot stop the page.
+  #loadArchive() {
     try {
-      this.storage?.setItem(ARCHIVE_KEY, JSON.stringify(this.archive.filter((record) => record.source === "live")));
+      const saved = JSON.parse(this.storage?.getItem(ARCHIVE_KEY) || "[]");
+      return Array.isArray(saved) ? saved.filter((record) => isRecord(record) && record.source === "live") : [];
     } catch {
-      // Storage is full or blocked. The record stays on the page and can be downloaded.
+      return [];
     }
   }
 
   // --- Outside agents ----------------------------------------------------------
 
   savePeer(peer) {
-    this.peers = [...this.peers.filter((item) => item.id !== peer.id), peer];
+    const safe = { ...peer, name: clean(peer.name, 80), message: clean(peer.message, 280) };
+    this.peers = [...this.peers.filter((item) => item.id !== peer.id), safe];
     this.#changed();
   }
 
@@ -336,8 +374,8 @@ export class DeckStore {
       lanes: this.lanes.map(({ id, name, status, position, answer }) => ({ id, name, status: STATUSES[status], position: copy(position), answer: position ? "" : answer })),
       notes: copy(this.notes),
       scoring_guide: SCORING_GUIDE,
-      outside_sites: PEER_SITES.map((site) => ({ name: site.name, link: site.page, what_it_does: site.purpose, checked_by_visitor: this.peers.some((peer) => peer.id === site.url) })),
-      other_checked_sites: this.peers.filter((peer) => !PEER_SITES.some((site) => site.url === peer.id)).map((peer) => ({ name: peer.name, can_be_called: false })),
+      outside_sites: PEER_SITES.map((site) => ({ name: site.name, link: site.page, what_it_does: site.purpose, checked_by_visitor: this.peers.some((peer) => peer.id === site.url && peer.state === "checked") })),
+      other_checked_sites: this.peers.filter((peer) => peer.state === "checked" && !PEER_SITES.some((site) => site.url === peer.id)).map((peer) => ({ name: peer.name, can_be_called: false })),
     };
   }
 

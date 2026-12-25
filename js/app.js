@@ -5,6 +5,8 @@ import { askFailClosed } from "./consent.js";
 import { askConsent, askLock } from "./dialogs.js";
 import { h } from "./dom.js";
 import { inspectJson, inspectUrl, parseTarget } from "./external-agent.js";
+import { FetchGuard } from "./fetch-guard.js";
+import { keepKeysOutOfCookies } from "./key-cookie.js";
 import { LiveDeck } from "./live.js";
 import { OPENROUTER_ROUTER, PEER_SITES } from "./presets.js";
 import { privateValuesIn, splitFields } from "./privacy.js";
@@ -15,6 +17,23 @@ const $ = (selector) => document.querySelector(selector);
 const siteBase = new URL("../", import.meta.url).href;
 let replay = null; // the running replay's AbortController
 let engine = null;
+
+const AI_HOSTS = ["openrouter.ai", "api.otari.ai", "eu.api.otari.ai"]; // sign-in and the default routes
+const hostOf = (url) => {
+  try {
+    return new URL(url, location.href).host;
+  } catch {
+    return "";
+  }
+};
+const guard = new FetchGuard({
+  fetchImpl: window.fetch.bind(window),
+  // This site, the sign-in providers, the provider in use and the one typed in the settings.
+  fixedHosts: () => new Set([location.host, ...AI_HOSTS, hostOf(engine?.top?.llm?.baseUrl), hostOf($("#ns-router")?.value)].filter(Boolean)),
+  onBlock: (host) => deck.log({ type: "firewall", decision: "Blocked", detail: `A request to ${host}, which you had not approved` }),
+});
+window.fetch = guard.fetch;
+keepKeysOutOfCookies();
 
 // --- Replay ------------------------------------------------------------------
 
@@ -66,7 +85,8 @@ function newDecision() {
 
 async function lockFromPage() {
   const { scorecard } = deck;
-  if (!scorecard) return;
+  if (!scorecard || deck.running) return;
+  view.lockProblem = "";
   const args = { verdict: scorecard.verdict, rationale: scorecard.summary };
   const check = deck.checkLock(args);
   if (!check.ok) return;
@@ -75,13 +95,34 @@ async function lockFromPage() {
     return;
   }
   deck.approveLock(check.preview);
-  await deck.lockDecision(args);
+  const result = await deck.lockDecision(args);
+  if (!result.ok) view.lockProblem = result.reason;
+  view.render();
 }
 
 function download(record) {
   const url = URL.createObjectURL(new Blob([`${JSON.stringify(record, null, 2)}\n`], { type: "application/json" }));
   h("a", { href: url, download: `yuideck-decision-${String(record.sha256).slice(0, 12)}.json` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// The runtime checks the model before it starts, and takes a second Enter meanwhile as a
+// second message. Drop a repeat until the first one starts.
+function ignoreDoubleSend() {
+  const input = $("#ns-input");
+  let last = { text: "", at: 0 };
+  const drop = (event) => {
+    const text = input.value.trim();
+    if (!text || deck.running) return;
+    if (text === last.text && Date.now() - last.at < 3000) {
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    } else {
+      last = { text, at: Date.now() };
+    }
+  };
+  $("#agent-app").addEventListener("keydown", (event) => event.target === input && event.key === "Enter" && !event.isComposing && drop(event), true);
+  $("#agent-app").addEventListener("click", (event) => event.target === $("#ns-send") && drop(event), true);
 }
 
 // --- Outside agents ----------------------------------------------------------------
@@ -93,7 +134,13 @@ async function checkSite(target, site) {
   const { blocked } = splitFields(deck.privateContext);
   const decision = await askFailClosed((signal) => askConsent({ site, blocked, inspect: true }, signal));
   deck.log({ type: "consent", decision: decision === "allow" ? "Allowed" : "Declined", origin: site.origin, detail: decision === "allow" ? "Read its public files" : "Nothing was sent" });
-  return inspectUrl(target, decision);
+  if (decision === "allow") guard.grant(target.host);
+  try {
+    return await inspectUrl(target, decision);
+  } finally {
+    // A live message has its own approvals, so leave those alone.
+    if (!deck.running) guard.revokeAll();
+  }
 }
 
 async function connectSite(site) {
@@ -268,8 +315,9 @@ async function bootLive() {
       originUrl: siteBase,
       sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
     }));
-    const live = new LiveDeck({ engine, deck, askConsent, askLock, onRunStart: stopReplay });
+    const live = new LiveDeck({ engine, deck, askConsent, askLock, guard, onRunStart: stopReplay });
     live.attach();
+    ignoreDoubleSend();
     // The runtime clears private context on New chat. Its own handler runs first.
     $("#ns-newchat").addEventListener("click", () => {
       live.seedPrivateContext();

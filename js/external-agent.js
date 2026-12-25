@@ -35,12 +35,18 @@ export function parseTarget(raw) {
   let network = null;
   if (last === "agent-manifest.json" || last === "") network = null;
   else if (/\.(json|hocon|html?)$/i.test(last)) throw new Error("Use the agent's own address or its agent-manifest.json.");
-  else network = decodeURIComponent(last);
+  else {
+    try {
+      network = decodeURIComponent(last);
+    } catch {
+      throw new Error("The address has a % in it that isn't followed by a valid code.");
+    }
+  }
   const base = `${url.origin}${segments.join("/")}`;
   return { kind: "url", origin: url.origin, host: url.host, base, network, manifestUrl: `${base}/agent-manifest.json` };
 }
 
-// sly_data rules that would pass every private field, as "agent: direction".
+// sly_data rules that use true or "*" instead of naming fields, as "agent: direction".
 export function wideRules(config) {
   const found = [];
   for (const agent of Array.isArray(config?.tools) ? config.tools : []) {
@@ -65,8 +71,11 @@ export function analyzeNetwork(config, { name = "pasted_network", frontMan = nul
   let front = null;
   let partners = [];
   let services = [];
+  let effective = config;
   try {
     const network = new AgentNetwork(config, name);
+    // Placeholders are filled in here, so the rules below are the ones that would apply.
+    effective = network.config;
     const result = validateNetwork(network);
     errors.push(...result.errors);
     partners = result.externals;
@@ -78,10 +87,10 @@ export function analyzeNetwork(config, { name = "pasted_network", frontMan = nul
   if (frontMan && front && frontMan !== front) errors.push(`Its manifest names ${frontMan} as the lead agent, but the file starts with ${front}.`);
   const agents = config.tools.filter((tool) => isObject(tool) && typeof tool.instructions === "string").map((tool) => String(tool.name));
   if (!agents.length) errors.push("No agent in it has instructions.");
-  for (const rule of wideRules(config)) warnings.push(`Passes every private field on (${rule}).`);
+  for (const rule of wideRules(effective)) warnings.push(`Doesn't name the private fields it passes on (${rule}).`);
   if (config.tools.some((tool) => isObject(tool) && tool.class) || manifest?.coded_tools?.bundle) warnings.push("Brings its own code. YuiDeck does not run it during this check.");
-  if (partners.length) warnings.push(`Can ask ${partners.length} more ${partners.length === 1 ? "site" : "sites"}, each with its own approval.`);
-  if (services.length) warnings.push(`Can call ${services.length} outside ${services.length === 1 ? "service" : "services"}.`);
+  if (partners.length) warnings.push(`Can ask ${partners.length} more ${partners.length === 1 ? "site" : "sites"}, which YuiDeck would refuse to contact.`);
+  if (services.length) warnings.push(`Can call ${services.length} outside ${services.length === 1 ? "service" : "services"}, which YuiDeck would refuse to contact.`);
   if (holdsKey(JSON.stringify(config)) || holdsKey(JSON.stringify(manifest ?? {}))) errors.push("It contains something that looks like an API key.");
   return { ok: errors.length === 0, name, front, agents, partners, services, errors, warnings };
 }
@@ -98,6 +107,8 @@ function chooseEntry(manifest, wanted) {
   return entries[0];
 }
 
+const entryErrors = (entry) => ["name", "front_man", "hocon"].filter((key) => typeof entry[key] !== "string" || !entry[key].trim()).map((key) => `Its manifest entry has no ${key}.`);
+
 // Check pasted JSON: a network file, or a manifest on its own.
 export function inspectJson(text) {
   if (text.length > MAX_BYTES) throw new Error("That JSON is too large.");
@@ -109,12 +120,21 @@ export function inspectJson(text) {
   }
   if (Array.isArray(data?.networks)) {
     const entry = chooseEntry(data, null);
-    const problems = ["name", "front_man", "hocon"].filter((key) => typeof entry[key] !== "string" || !entry[key]);
-    const errors = problems.map((key) => `Its manifest entry has no ${key}.`);
+    const errors = entryErrors(entry);
     if (holdsKey(text)) errors.push("It contains something that looks like an API key.");
     return { ok: !errors.length, name: String(entry.name ?? "unnamed"), brand: data.brand, front: entry.front_man, agents: [], partners: [], services: [], errors, warnings: ["Only the manifest was pasted, so its agents were not checked."] };
   }
   return analyzeNetwork(data);
+}
+
+// Safari has no async iteration over streams, so read by hand.
+async function* readChunks(body) {
+  const reader = body.getReader();
+  try {
+    for (let part = await reader.read(); !part.done; part = await reader.read()) yield part.value;
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
 }
 
 async function readPublicFile(url, fetchImpl) {
@@ -132,9 +152,16 @@ async function readPublicFile(url, fetchImpl) {
     throw new Error(`Could not read ${url}. The site may be down, may redirect, or may not let other sites read it.`);
   }
   if (!response.ok) throw new Error(`${url} answered ${response.status}.`);
-  const text = await response.text();
-  if (text.length > MAX_BYTES) throw new Error(`${url} is too large to check.`);
-  return text;
+  // Stop at the limit instead of taking in a huge file first.
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  for await (const chunk of readChunks(response.body)) {
+    bytes += chunk.byteLength;
+    if (bytes > MAX_BYTES) throw new Error(`${url} is too large to check.`);
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
 }
 
 // Fetch and check a site's agent. decision is the consent card's answer.
@@ -148,7 +175,8 @@ export async function inspectUrl(target, decision, fetchImpl = fetch) {
     throw error;
   }
   const entry = chooseEntry(manifest, target.network);
-  if (typeof entry.hocon !== "string" || !entry.hocon) throw new Error("Its manifest does not say where the agent file is.");
+  const [problem] = entryErrors(entry);
+  if (problem) throw new Error(problem);
   // The runtime appends a relative path to the site folder. Do the same.
   const fileUrl = new URL(/^https?:/i.test(entry.hocon) ? entry.hocon : `${target.base}/${entry.hocon.replace(/^\//, "")}`);
   if (fileUrl.origin !== target.origin) throw new Error(`Its agent file is on another site (${fileUrl.host}), which you did not approve.`);

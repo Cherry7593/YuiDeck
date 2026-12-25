@@ -16,7 +16,7 @@ test("addresses are read as a network, a manifest or a folder", () => {
   assert.equal(parseTarget(" https://peer.example/a/agent-manifest.json ").manifestUrl, "https://peer.example/a/agent-manifest.json");
   assert.equal(parseTarget("https://peer.example/a/").base, "https://peer.example/a");
   assert.equal(parseTarget("http://localhost:8081/net").origin, "http://localhost:8081");
-  for (const bad of ["", "peer", "http://peer.example/net", "javascript:alert(1)", "file:///etc/hosts", "https://a:b@peer.example/net", "https://peer.example/net?x=1", "https://peer.example/net#x", "https://peer.example/net.json"]) {
+  for (const bad of ["", "peer", "http://peer.example/net", "javascript:alert(1)", "file:///etc/hosts", "https://a:b@peer.example/net", "https://peer.example/net?x=1", "https://peer.example/net#x", "https://peer.example/net.json", "https://peer.example/%"]) {
     assert.throws(() => parseTarget(bad), Error, bad);
   }
 });
@@ -46,12 +46,24 @@ test("a missing network or a file on another origin is refused", async () => {
   assert.equal(seen.length, 1);
 });
 
+test("an incomplete manifest or an oversized file is refused before more is read", async () => {
+  const seen = [];
+  for (const entry of [{ hocon: "./net.json" }, { name: "net", hocon: "./net.json" }, { name: "net", front_man: "lead" }]) {
+    await assert.rejects(inspectUrl(parseTarget("https://peer.example/"), "allow", serve({ "https://peer.example/agent-manifest.json": { networks: [entry] } }, seen)), /manifest entry has no/);
+  }
+  assert.equal(seen.length, 3);
+  let sent = 0;
+  const endless = async () => new Response(new ReadableStream({ pull(controller) { sent += 1; controller.enqueue(new Uint8Array(200_000)); } }));
+  await assert.rejects(inspectUrl(parseTarget("https://peer.example/net"), "allow", endless), /too large/);
+  assert.ok(sent < 10);
+});
+
 test("the report names wide privacy rules, own code, broken references and keys", () => {
   assert.equal(analyzeNetwork(network).ok, true);
   const [lead] = network.tools;
   for (const rule of [true, "*", ["*"], { "*": true }]) {
     const report = analyzeNetwork({ tools: [{ ...lead, allow: { to_downstream: { sly_data: rule } } }] });
-    assert.match(report.warnings.join(), /every private field/);
+    assert.match(report.warnings.join(), /name the private fields/);
   }
   assert.match(analyzeNetwork({ tools: [{ ...lead, tools: ["run"] }, { name: "run", class: "x.Run", function: { description: "Runs" } }] }).warnings.join(), /own code/);
   assert.equal(analyzeNetwork({ tools: [{ ...lead, tools: ["ghost"] }] }).ok, false);

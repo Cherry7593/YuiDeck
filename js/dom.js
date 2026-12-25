@@ -16,16 +16,17 @@ export function h(tag, props = {}, ...children) {
 const signatures = new WeakMap();
 
 // Redraw a section only when its data changed, and keep keyboard focus on the button that
-// had it, and the text in a field being typed in. Such a control has a data-key.
+// had it, the text in its fields and its open details. Each of those has a data-key.
 export function redraw(container, data, build) {
   const signature = JSON.stringify(data);
   if (signatures.get(container) === signature) return;
   signatures.set(container, signature);
-  const active = container.contains(document.activeElement) ? document.activeElement : null;
-  const key = active?.dataset.key;
+  const key = container.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  const typed = [...container.querySelectorAll("input[data-key]")].map((input) => [input.dataset.key, input.value]);
+  const open = [...container.querySelectorAll("details[open][data-key]")].map((item) => item.dataset.key);
+  const find = (name) => container.querySelector(`[data-key="${CSS.escape(name)}"]`);
   container.replaceChildren(...[build(data)].flat(Infinity).filter(Boolean));
-  const next = key ? container.querySelector(`[data-key="${CSS.escape(key)}"]`) : null;
-  if (!next) return;
-  if (next instanceof HTMLInputElement) next.value = active.value;
-  next.focus();
+  for (const [name, value] of typed) if (find(name)) find(name).value = value;
+  for (const name of open) find(name)?.setAttribute("open", "");
+  if (key) find(key)?.focus();
 }

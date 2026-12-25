@@ -16,6 +16,7 @@ export class View {
     this.replaying = null;
     this.live = { ready: false, needsKey: true, model: "" };
     this.leaks = null;
+    this.lockProblem = "";
   }
 
   render() {
@@ -26,7 +27,7 @@ export class View {
     redraw($("#peer-list"), { peers: deck.peers, live: this.live.ready && !this.live.needsKey }, (data) => this.#peers(data));
     redraw($("#decision"), { question: deck.question, mode: deck.mode, running: deck.running, replaying: this.replaying, locked: Boolean(deck.locked) }, (data) => this.#decision(data));
     redraw($("#lanes"), deck.lanes, (lanes) => lanes.map((lane) => this.#lane(lane)));
-    redraw($("#verdict"), { scorecard: deck.scorecard, locked: deck.locked, notes: deck.notes, archive: deck.archive, question: deck.question, replaying: this.replaying }, (data) => this.#verdict(data));
+    redraw($("#verdict"), { scorecard: deck.scorecard, locked: deck.locked, notes: deck.notes, archive: deck.archive, question: deck.question, replaying: this.replaying, running: deck.running, problem: this.lockProblem }, (data) => this.#verdict(data));
     redraw($("#firewall"), { leaks: this.leaks }, () => this.#firewall());
     redraw($("#audit"), deck.audit, (entries) => this.#audit(entries));
   }
@@ -84,7 +85,7 @@ export class View {
     const demos = h("div", { class: "demos" },
       h("p", { id: "demo-label" }, "Watch a replay, no key needed"),
       h("div", { class: "row", role: "group", "aria-labelledby": "demo-label" }, DEMOS.map((item) =>
-        h("button", { type: "button", class: question ? "" : "primary", "data-key": `demo-${item.id}`, "aria-pressed": String(replaying === item.id), onclick: () => this.on.replay(item) }, item.label))));
+        h("button", { type: "button", class: question ? "" : "primary", "data-key": `demo-${item.id}`, "aria-pressed": String(replaying === item.id), disabled: running, onclick: () => this.on.replay(item) }, item.label))));
     return [h("div", { class: "decision-head" }, h("div", {}, heading), controls), demos];
   }
 
@@ -107,12 +108,12 @@ export class View {
           ? h("p", { class: "answer" }, lane.answer)
           : !busy && !lane.detail ? h("p", { class: "lane-empty" }, "Waiting for a decision") : null,
       lane.timeline.length
-        ? h("details", { class: "timeline" }, h("summary", { "data-key": `timeline-${lane.id}` }, `${lane.timeline.length} ${lane.timeline.length === 1 ? "step" : "steps"}`),
+        ? h("details", { class: "timeline", "data-key": `steps-${lane.id}` }, h("summary", { "data-key": `timeline-${lane.id}` }, `${lane.timeline.length} ${lane.timeline.length === 1 ? "step" : "steps"}`),
             h("ol", {}, lane.timeline.map((event) => h("li", {}, h("time", {}, time(event.at)), event.text))))
         : null);
   }
 
-  #verdict({ scorecard, locked, notes, archive, question, replaying }) {
+  #verdict({ scorecard, locked, notes, archive, question, replaying, running, problem }) {
     const parts = [];
     if (scorecard) {
       parts.push(h("div", { class: `panel scorecard v-${scorecard.verdict}` },
@@ -122,7 +123,8 @@ export class View {
           scorecard.evidence === null ? null : h("p", {}, `${scorecard.evidence}% of the facts known`)),
         h("div", {}, h("h2", {}, "Top risks"), h("ol", {}, scorecard.risks.map((risk) => h("li", {}, risk)))),
         h("div", {}, h("h2", {}, "Next steps"), h("ol", {}, scorecard.next_steps.map((step) => h("li", {}, step)))),
-        locked || replaying ? null : h("button", { type: "button", class: "primary", "data-key": "lock", onclick: this.on.lock }, "Lock this decision")));
+        locked || replaying ? null : h("button", { type: "button", class: "primary", "data-key": "lock", disabled: running, onclick: this.on.lock }, "Lock this decision"),
+        problem ? h("p", { class: "lane-error", role: "alert" }, problem) : null));
     }
     if (question && (notes.length || !(replaying || locked))) {
       parts.push(h("div", { class: "panel notes" },
@@ -142,7 +144,7 @@ export class View {
   #record(record) {
     const result = h("span", { class: "hint", role: "status" });
     const verify = async () => {
-      result.textContent = (await verifyRecord(record)) ? "Matches its fingerprint" : "Does not match: this record was changed";
+      result.textContent = (await verifyRecord(record)) ? "The record matches its fingerprint" : "The record does not match its fingerprint";
     };
     return h("li", {},
       h("div", {}, h("strong", {}, VERDICTS[record.verdict]), record.source === "demo" ? h("span", { class: "chip" }, "Demo") : null, h("span", {}, record.question)),
