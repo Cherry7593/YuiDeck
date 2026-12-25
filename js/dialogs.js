@@ -8,14 +8,18 @@ import { SAMPLE_CONTEXT } from "./privacy.js";
 const LABELS = Object.fromEntries(SAMPLE_CONTEXT.map(({ name, label }) => [name, label]));
 let sequence = 0;
 
-function ask({ title, body, yes, no, signal }) {
+// gate is the small label under the warning stripes. The stripes mark a decision only the
+// visitor can make.
+function ask({ gate, title, body, yes, no, signal }) {
   return new Promise((resolve) => {
     if (signal?.aborted) return resolve(false);
     const id = `ask-${++sequence}`;
     const before = document.activeElement;
-    const dialog = h("dialog", { class: "sheet", "aria-labelledby": id });
+    const dialog = h("dialog", { class: "sheet gate", "aria-labelledby": id });
     const close = () => dialog.close("");
     dialog.append(
+      h("div", { class: "hazard", "aria-hidden": "true" }),
+      h("p", { class: "code", "aria-hidden": "true" }, gate),
       h("h2", { id, tabindex: "-1", autofocus: true }, title),
       ...body,
       h("div", { class: "sheet-actions" },
@@ -49,7 +53,7 @@ export async function askConsent({ site, requestText = "", sent = [], blocked = 
       row("Blocked", chips(blocked, "no"))),
     h("p", { class: "hint" }, "This allows one contact. Closing this card, or no answer within 2 minutes, means no."),
   ].filter(Boolean);
-  const yes = await ask({ title: inspect ? `Check ${site.name}?` : `Contact ${site.name}?`, body, yes: "Allow once", no: "Decline", signal });
+  const yes = await ask({ gate: "SAFETY GATE // YOUR CONSENT", title: inspect ? `Check ${site.name}?` : `Contact ${site.name}?`, body, yes: "Allow once", no: "Decline", signal });
   return yes ? "allow" : "decline";
 }
 
@@ -66,5 +70,5 @@ export function askLock(preview, signal, { simulated = false } = {}) {
       row("Saved to", simulated ? "This tab only" : `This browser only, on ${location.host}`)),
     h("details", {}, h("summary", {}, "See everything it saves"), h("pre", {}, JSON.stringify(preview, null, 2))),
   ].filter(Boolean);
-  return ask({ title: "Lock this decision?", body, yes: "Lock decision", no: "Cancel", signal });
+  return ask({ gate: "FINAL GATE // CANNOT BE UNDONE", title: "Lock this decision?", body, yes: "Lock decision", no: "Cancel", signal });
 }

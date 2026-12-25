@@ -4,6 +4,7 @@ import { ROLES } from "./deck-store.js";
 import { askFailClosed } from "./consent.js";
 import { askConsent, askLock } from "./dialogs.js";
 import { h } from "./dom.js";
+import { cardFromDeck, cardFromRecord, fileName, toMarkdown, toPng } from "./export-card.js";
 import { inspectJson, inspectUrl, parseTarget } from "./external-agent.js";
 import { FetchGuard } from "./fetch-guard.js";
 import { keepKeysOutOfCookies } from "./key-cookie.js";
@@ -100,10 +101,30 @@ async function lockFromPage() {
   view.render();
 }
 
-function download(record) {
-  const url = URL.createObjectURL(new Blob([`${JSON.stringify(record, null, 2)}\n`], { type: "application/json" }));
-  h("a", { href: url, download: `yuideck-decision-${String(record.sha256).slice(0, 12)}.json` }).click();
+function save(name, blob) {
+  const url = URL.createObjectURL(blob);
+  h("a", { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const download = (record) => save(`yuideck-decision-${String(record.sha256).slice(0, 12)}.json`, new Blob([`${JSON.stringify(record, null, 2)}\n`], { type: "application/json" }));
+
+// Copies or saves the decision card: a locked record's, or the one on the page. Returns
+// what to tell the visitor.
+async function exportCard(kind, record) {
+  const card = record ? cardFromRecord(record) : cardFromDeck(deck);
+  if (!card) return "There is no result to export yet.";
+  try {
+    if (kind === "copy") {
+      await navigator.clipboard.writeText(toMarkdown(card));
+      return "Copied. Paste it anywhere.";
+    }
+    const name = fileName(card, kind);
+    save(name, kind === "png" ? await toPng(card) : new Blob([toMarkdown(card)], { type: "text/markdown;charset=utf-8" }));
+    return `Saved as ${name}`;
+  } catch {
+    return kind === "copy" ? "Your browser blocked copying. Download the .md file instead." : "Your browser could not make the file. Try the other format.";
+  }
 }
 
 // The runtime checks the model before it starts, and takes a second Enter meanwhile as a
@@ -208,7 +229,9 @@ function leakTest() {
   view.leaks = { sent, blocked };
   deck.log({ type: "firewall", decision: "Blocked", detail: "Leak test, attached fields", fields: blocked, simulated: true });
   deck.log({ type: "firewall", decision: "Blocked", detail: "Leak test, values hidden in the message", fields: caught, simulated: true });
-  $("#leak-result").textContent = `Tried to send all ${blocked.length + sent.length} fields: ${blocked.length} were stopped. Then tried to hide ${caught.length} of them in the message text: the whole message was stopped. Nothing left this page.`;
+  $("#leak-result").replaceChildren(
+    h("p", { class: "leak-stop" }, h("strong", {}, "Leak blocked"), h("span", {}, "Nothing left this page")),
+    h("p", {}, `We tried to send all ${blocked.length + sent.length} fields, and ${blocked.length} were stopped. Then we hid ${caught.length} of them in the message text, and the whole message was stopped.`));
 }
 
 // --- AI model ------------------------------------------------------------------------------
@@ -254,6 +277,7 @@ const view = new View(deck, {
   useLive,
   lock: lockFromPage,
   download,
+  exportCard,
   addNote: (event) => {
     event.preventDefault();
     const input = event.target.elements.note;

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +22,7 @@
       <span class="topbar-gap"></span>
       <button class="bar-button" type="button" id="model-button" popovertarget="model-picker"><span class="bar-label">AI model</span> <strong id="model-name">Not connected</strong></button>
       <a class="bar-button" href="#privacy"><span class="bar-label">Private fields</span> <strong id="shield-count">Blocked</strong></a>
-      <button class="bar-button" type="button" id="theme-toggle">Light theme</button>
+      <button class="bar-button" type="button" id="theme-toggle">Dark theme</button>
     </header>
 
     <div class="popover" id="model-picker" popover>
@@ -36,11 +36,13 @@
     <div class="cockpit">
       <aside class="squad" aria-label="Agents">
         <section aria-labelledby="squad-heading">
+          <p class="code" aria-hidden="true">SYS.SQUAD</p>
           <h2 id="squad-heading">Your squad</h2>
           <p class="squad-lead"><strong>Moderator</strong> Runs the debate and answers you</p>
           <ul id="squad-roles" class="squad-list"></ul>
         </section>
         <section aria-labelledby="peers-heading">
+          <p class="code" aria-hidden="true">NET.PEERS</p>
           <h2 id="peers-heading">Outside agents</h2>
           <p class="hint">Agents on other sites. Nothing is contacted until you allow it.</p>
           <button type="button" class="quiet wide" id="add-agent-open">Add external agent</button>
@@ -50,20 +52,34 @@
 
       <main id="stage" tabindex="-1">
         <section id="decision" class="decision" aria-label="Decision"></section>
-        <section id="lanes" class="lanes" aria-label="Agent lanes"></section>
+        <p id="announce" class="sr-only" role="status"></p>
+        <section id="balance" class="balance panel" aria-labelledby="balance-heading">
+          <h2 id="balance-heading" class="sr-only">Balance of the two sides</h2>
+          <p class="side r-advocate"><span class="side-name">Advocate <span>case strength</span></span> <strong id="balance-advocate">00</strong></p>
+          <p class="balance-text" id="balance-text">Awaiting input</p>
+          <p class="side r-critic"><strong id="balance-critic">00</strong> <span class="side-name">Critic <span>risk severity</span></span></p>
+          <div class="beam" aria-hidden="true">
+            <i class="arm r-advocate"></i>
+            <i class="arm r-critic"></i>
+            <i class="needle"></i>
+          </div>
+          <p class="beam-ticks" aria-hidden="true"><span>100</span><span>50</span><span>0</span><span>50</span><span>100</span></p>
+        </section>
         <section id="verdict" class="verdict" aria-label="Verdict"></section>
+        <section id="lanes" class="lanes" aria-label="Agent lanes"></section>
+        <section id="records" class="records" aria-label="Notes and locked decisions"></section>
         <section id="privacy" class="privacy" aria-labelledby="privacy-heading">
           <div class="panel">
             <div class="panel-head">
-              <h2 id="privacy-heading">Privacy firewall</h2>
+              <div><p class="code" aria-hidden="true">FW.SLY_DATA</p><h2 id="privacy-heading">Privacy firewall</h2></div>
               <button type="button" id="leak-test">Simulate leak attempt</button>
             </div>
             <p class="hint">Sample private details, carried beside your messages and never put in them. Other sites get only the fields marked shareable, and only after you allow the contact.</p>
             <div id="firewall"></div>
-            <p id="leak-result" class="leak-result" role="status"></p>
+            <div id="leak-result" class="leak-result" role="status"></div>
           </div>
           <div class="panel">
-            <div class="panel-head"><h2>Activity log</h2></div>
+            <div class="panel-head"><div><p class="code" aria-hidden="true">LOG.AUDIT</p><h2>Activity log</h2></div></div>
             <div id="audit"></div>
           </div>
         </section>
@@ -71,6 +87,7 @@
 
       <aside class="dock" id="live" aria-labelledby="live-heading">
         <div class="dock-head">
+          <p class="code" aria-hidden="true">SYS.LIVE</p>
           <h2 id="live-heading">Live debate</h2>
           <p id="assistant-status" role="status">Connecting the agents. If this message stays, they could not load, and the replay still works.</p>
         </div>

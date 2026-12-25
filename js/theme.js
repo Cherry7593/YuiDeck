@@ -6,5 +6,5 @@
   } catch {
     // Storage is blocked. Keep the default.
   }
-  document.documentElement.dataset.theme = saved === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = saved === "dark" ? "dark" : "light";
 })();
