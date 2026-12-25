@@ -1,0 +1,74 @@
+{
+  "brand": "YuiDeck",
+  "networks": [
+    {
+      "name": "yui_deck",
+      "front_man": "decision_moderator",
+      "hocon": "./yui_deck.network.json",
+      "description": "Tell me what you are deciding. An advocate, a critic and a judge will argue it out, and you get a scored verdict.",
+      "tags": ["agentified-website", "decision-support", "multi-agent"],
+      "sample_queries": [
+        "Should I quit my job to build an indie app? I have 8 months of savings.",
+        "Should our 9-person team switch to a 4-day workweek?",
+        "Should I buy a used EV or keep my paid-off hybrid? I drive 25 miles a day.",
+        "What does YuiDeck keep private when it asks another site for help?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://openrouter.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://openrouter.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://montbaga.github.io",
+    "https://counterweight.borednotbored.com",
+    "https://muratbhh222-hub.github.io"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "YuiDeck calls only the sites in allowed_peers, and only after the visitor allows each contact. Any other site can be inspected but not called."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "yui_deck",
+    "front_man": "decision_moderator",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "yui_deck",
+        "front_man": "decision_moderator",
+        "aliases": ["yui_deck", "decision_moderator"],
+        "url": "yui_deck"
+      }
+    ],
+    "imports": [],
+    "link_updates": { "mode": "browser-local" }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_deck_state",
+      "get_decision_scorecard",
+      "get_privacy_audit",
+      "save_decision_note",
+      "record_role_position",
+      "lock_final_decision"
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "networks": {
+    "yui_deck": {
+      "agent_customs": "https://montbaga.github.io/agent-customs/agent_customs",
+      "counterweight_guard": "https://counterweight.borednotbored.com/counterweight_guard",
+      "already_decided": "https://muratbhh222-hub.github.io/already-decided/already_decided"
+    }
+  }
+}

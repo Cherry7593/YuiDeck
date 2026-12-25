@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "yui_deck",
+      "front_man": "decision_moderator",
+      "aliases": [
+        "yui_deck",
+        "decision_moderator"
+      ],
+      "url": "yui_deck"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
