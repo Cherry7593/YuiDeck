@@ -39,6 +39,7 @@ export class View {
     this.lockProblem = "";
     this.shown = new Set(); // results already revealed, so a redraw does not replay them
     this.ticked = new Set(); // next steps the visitor ticked, on this page only
+    this.exported = new Map(); // what the last export of each card said
   }
 
   #isNew(key) {
@@ -59,7 +60,7 @@ export class View {
     redraw($("#verdict"), { epoch: deck.epoch, scorecard: deck.scorecard, locked: deck.locked, replaying: this.replaying, running: deck.running, problem: this.lockProblem }, (data) => this.#verdict(data));
     redraw($("#records"), { locked: deck.locked, notes: deck.notes, archive: deck.archive, question: deck.question, replaying: this.replaying }, (data) => this.#records(data));
     const verdict = deck.locked?.verdict ?? deck.scorecard?.verdict;
-    const news = verdict ? `${deck.locked ? "Locked" : "Verdict"}: ${VERDICTS[verdict]}` : "";
+    const news = verdict ? `${deck.locked?.sha256 ? "Locked" : "Verdict"}: ${VERDICTS[verdict]}` : "";
     if ($("#announce").textContent !== news) $("#announce").textContent = news;
     redraw($("#firewall"), { leaks: this.leaks }, () => this.#firewall());
     redraw($("#audit"), deck.audit, (entries) => this.#audit(entries));
@@ -192,7 +193,7 @@ export class View {
     const reading = (label, value) => h("div", { class: "reading" }, h("span", {}, label), h("strong", {}, `${value}%`), gauge(value));
     return h("div", { class: `panel scorecard v-${verdict}${reveal}` },
       h("div", { class: "stamp" },
-        code(locked ? "VERDICT // LOCKED" : "VERDICT // DRAFT"),
+        code(!locked ? "VERDICT // DRAFT" : locked.sha256 ? "VERDICT // LOCKED" : "VERDICT // LOCKING"),
         h("p", { class: "stamp-mark" }, h("span", { "aria-hidden": "true" }, "[ "), VERDICTS[verdict], h("span", { "aria-hidden": "true" }, " ]")),
         reading("Confidence", scorecard.confidence),
         scorecard.evidence === null ? null : reading("Facts known", scorecard.evidence)),
@@ -201,10 +202,10 @@ export class View {
         verdict === scorecard.verdict ? null : h("p", { class: "hint" }, `The judge said ${VERDICTS[scorecard.verdict]}. You locked ${VERDICTS[verdict]}.`),
         h("div", { class: "columns" },
           h("div", {}, h("h3", {}, "Top risks"), h("ol", { class: "risks" }, scorecard.risks.map((risk) => h("li", {}, risk)))),
-          h("div", {}, h("h3", {}, "Next steps, starting this week"), h("ul", { class: "steps" }, scorecard.next_steps.map((step, index) => this.#step(step, `${epoch}-${step}`, index)))))),
+          h("div", {}, h("h3", {}, "Next steps, starting this week"), h("ul", { class: "steps" }, scorecard.next_steps.map((step, index) => this.#step(step, `${epoch}-${index}-${step}`, index)))))),
       h("div", { class: "verdict-actions" },
         locked || replaying ? null : h("button", { type: "button", class: "primary", "data-key": "lock", disabled: running, onclick: this.on.lock }, "Lock this decision"),
-        this.#exports(null, "page")),
+        this.#exports(null, `page-${epoch}`, Boolean(locked && !locked.sha256))),
       problem ? h("p", { class: "lane-error", role: "alert" }, problem) : null);
   }
 
@@ -214,10 +215,14 @@ export class View {
   }
 
   // The export buttons for a locked record, or for the result on the page when record is null.
-  #exports(record, key) {
-    const result = h("span", { class: "hint", role: "status" });
-    const button = (kind, label) => h("button", { type: "button", "data-key": `${kind}-${key}`, onclick: async () => {
-      result.textContent = await this.on.exportCard(kind, record);
+  // The section can redraw while a file is made, so the answer is kept and written to
+  // whichever status line is on the page by then.
+  #exports(record, key, disabled = false) {
+    const result = h("span", { class: "hint", role: "status", "data-export": key }, this.exported.get(key) ?? "");
+    const button = (kind, label) => h("button", { type: "button", "data-key": `${kind}-${key}`, disabled, onclick: async () => {
+      this.exported.set(key, await this.on.exportCard(kind, record));
+      const line = document.querySelector(`[data-export="${CSS.escape(key)}"]`);
+      if (line) line.textContent = this.exported.get(key);
     } }, label);
     return h("div", { class: "row", role: "group", "aria-label": "Export the decision card" }, button("copy", "Copy Markdown"), button("md", "Download .md"), button("png", "Download card PNG"), result);
   }

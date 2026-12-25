@@ -288,6 +288,7 @@ export class DeckStore {
     const draft = { schema: "yuideck-decision/1", ...check.preview, source: demo ? "demo" : "live", locked_at: this.now().toISOString() };
     // Mark it locked before the fingerprint is ready, so nothing can change meanwhile.
     this.locked = draft;
+    this.#changed();
     try {
       const { record, saved } = demo ? { record: await this.#seal(draft, null), saved: false } : await this.exclusive(() => this.#saveRecord(draft));
       if (demo) this.archive = [record, ...this.archive];

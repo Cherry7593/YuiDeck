@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { balanceOf, digits } from "../js/balance.js";
-import { DeckStore } from "../js/deck-store.js";
+import { ARCHIVE_KEY, DeckStore } from "../js/deck-store.js";
 import { DEMOS } from "../js/demos.js";
 import { cardFromDeck, cardFromRecord, fileName, layoutCard, paintCard, toMarkdown, wrap } from "../js/export-card.js";
 import { holdsKey, privateValuesIn, sampleValues } from "../js/privacy.js";
@@ -111,6 +111,65 @@ test("no private field value or key reaches the Markdown or the picture", async 
     private_budget: BLOCKED[0], sly_data: values,
   };
   assertClean(output(cardFromRecord(tampered)));
+});
+
+// What a Markdown reader shows: entities decoded, then escapes and unseen characters gone.
+const shown = (markdown) => markdown
+  .replace(/(?<!\\)&(commat|apos|dollar|period);/g, (_, name) => ({ commat: "@", apos: "'", dollar: "$", period: "." })[name])
+  .replace(/\\([^A-Za-z0-9\s])/g, "$1")
+  .replace(/[\u200B\u2060\u00AD]/g, "");
+
+test("entities and unseen characters cannot bring a private value back", () => {
+  const deck = new DeckStore();
+  deck.newDecision("Move?");
+  for (const text of ["sam&commat;northwind.example", "Haven&apos;t told my partner yet", "&dollar;41,300 in savings", "sam@\u200Bnorth\u00ADwind.example", "\\&commat;"]) deck.saveNote({ text });
+  deck.recordPosition({ role: "judge", headline: "Wait", points: ["Why"], score: 1, verdict: "hold", confidence: 1, risks: ["R"], next_steps: ["S"] });
+  const { markdown, painted } = output(cardFromDeck(deck));
+  for (const value of BLOCKED) for (const text of [shown(markdown), shown(painted.replaceAll("&", "\\&"))]) assert.equal(text.includes(value), false, value);
+});
+
+test("every key format the settings panel accepts is removed, and ordinary words stay", () => {
+  // Known strings, not the filter's own test, so a gap in the filter shows.
+  const tail = "Ab8RN6abcdefghijklmnop";
+  const keys = [["AQ", tail].join("."), `AIza${tail}`, `gsk_${tail}`, ["sk", "or", "v1", tail].join("-"), ["sk", "ant", tail].join("-"), `otk_${tail}`];
+  const deck = new DeckStore();
+  deck.newDecision("Move?");
+  for (const key of keys) {
+    deck.saveNote({ text: `Use ${key} now` });
+    deck.saveNote({ text: `prefix_${key}` });
+  }
+  deck.saveNote({ text: "A risk-assessment and an FAQ.Questionnaire" });
+  deck.recordPosition({ role: "judge", headline: "Wait", points: ["Why"], score: 1, verdict: "hold", confidence: 1, risks: ["R"], next_steps: ["S"] });
+  const { markdown } = output(cardFromDeck(deck));
+  assert.equal(markdown.includes(tail), false);
+  assert.match(markdown, /A risk-assessment and an FAQ\.Questionnaire/);
+});
+
+test("a stored record edited by hand exports safely after it is loaded", async () => {
+  const { archive: [record] } = await played(DEMOS[0], true);
+  const load = (changes) => {
+    const deck = new DeckStore({ storage: { getItem: (key) => (key === ARCHIVE_KEY ? JSON.stringify([{ ...record, source: "live", ...changes }]) : null) } });
+    assert.equal(deck.archive.length, 1);
+    return output(cardFromRecord(deck.archive[0]));
+  };
+  const time = load({ locked_at: "(endsTin 7Q2x) 01 Jan 2027 00:00 UTC" });
+  assertClean(time);
+  assert.match(time.markdown, /^- Status: Locked 2027-01-01 00:00 UTC$/m);
+  const odd = { toString: null };
+  assertClean(load({ positions: { advocate: { headline: odd, points: [odd], score: odd }, critic: odd }, notes: [{ text: odd }, null], scorecard: { ...record.scorecard, verdict: odd, confidence: odd } }));
+});
+
+test("a decision that is still being locked waits for its fingerprint", async () => {
+  const deck = await played(DEMOS[0], false);
+  const args = { verdict: "go", rationale: "Because" };
+  deck.approveLock(deck.checkLock(args).preview);
+  let told = 0;
+  deck.subscribe(() => { told += 1; });
+  const locking = deck.lockDecision(args);
+  assert.equal(told, 1, "the page hears about it at once");
+  assert.equal(cardFromDeck(deck), null);
+  await locking;
+  assert.match(fileName(cardFromDeck(deck), "md"), /^yuideck-decision-[0-9a-f]{12}\.md$/);
 });
 
 test("text from a model or a visitor cannot become Markdown structure or HTML", () => {

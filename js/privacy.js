@@ -61,7 +61,7 @@ export function redactPrivate(text, values, rule = PARTNER_RULE) {
   return result;
 }
 
-const KEY_SHAPES = /\b(?:sk-[A-Za-z0-9_-]{8,}|otk_[A-Za-z0-9_-]{8,}|gsk_[A-Za-z0-9]{8,}|hf_[A-Za-z0-9]{8,}|xai-[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{10,})|\bBearer\s+\S+/g;
+const KEY_SHAPES = /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{8,}|otk_[A-Za-z0-9_-]{8,}|gsk_[A-Za-z0-9]{8,}|hf_[A-Za-z0-9]{8,}|xai-[A-Za-z0-9]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|AIza[A-Za-z0-9_-]{10,}|AQ\.[A-Za-z0-9_-]{10,})|\bBearer\s+\S+/g;
 
 // Remove anything shaped like an API key. Every audit entry and stored text goes through
 // here, so a key pasted into the wrong box is not kept.

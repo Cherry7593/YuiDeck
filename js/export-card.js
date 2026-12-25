@@ -8,7 +8,17 @@ import { VERDICTS } from "./deck-store.js";
 import { redactKeys, redactPrivate, sampleValues } from "./privacy.js";
 
 const PRIVATE = sampleValues();
-const text = (value) => redactPrivate(redactKeys(String(value ?? "").replace(/\s+/g, " ")), PRIVATE).trim();
+// Characters that show nothing, so they could split a private value without changing how
+// it reads.
+const UNSEEN = /[\u00AD\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
+// A stored record may have been edited by hand, so anything that is not text is dropped.
+const text = (value) => (typeof value === "string" ? redactPrivate(redactKeys(value.replace(UNSEEN, "").replace(/\s+/g, " ")), PRIVATE).trim() : "");
+const verdictName = (value) => (typeof value === "string" && Object.hasOwn(VERDICTS, value) ? VERDICTS[value] : null);
+// Written again from the parsed time, so nothing else in the stored text gets through.
+const utc = (value) => {
+  const time = new Date(typeof value === "string" ? value : NaN);
+  return Number.isNaN(time.getTime()) ? "at an unknown time" : `${time.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+};
 const list = (value) => (Array.isArray(value) ? value : []).map(text).filter(Boolean);
 const percent = (value) => (Number.isInteger(value) && value >= 0 && value <= 100 ? value : null);
 const position = (value) => (value ? { headline: text(value.headline), points: list(value.points), score: percent(value.score) } : null);
@@ -17,9 +27,9 @@ function build({ question, verdict, scorecard, positions, notes, rationale = "",
   const [advocate, critic, judge] = ["advocate", "critic", "judge"].map((role) => position(positions?.[role]));
   return {
     question: text(question),
-    verdict: VERDICTS[verdict],
+    verdict: verdictName(verdict),
     // Set only when the visitor locked something other than the judge's verdict.
-    judgeVerdict: scorecard && scorecard.verdict !== verdict ? VERDICTS[scorecard.verdict] ?? null : null,
+    judgeVerdict: scorecard && scorecard.verdict !== verdict ? verdictName(scorecard.verdict) : null,
     confidence: percent(scorecard?.confidence),
     evidence: percent(scorecard?.evidence),
     summary: text(rationale) || text(scorecard?.summary),
@@ -31,7 +41,7 @@ function build({ question, verdict, scorecard, positions, notes, rationale = "",
     steps: list(scorecard?.next_steps),
     notes: (Array.isArray(notes) ? notes : []).map((note) => ({ limit: note?.kind === "constraint", text: text(note?.text) })).filter((note) => note.text),
     demo: Boolean(demo),
-    locked: locked && { at: text(locked.at), fingerprint: /^[0-9a-f]{64}$/.test(String(locked.fingerprint)) ? locked.fingerprint : null },
+    locked: locked && { at: utc(locked.at), fingerprint: typeof locked.fingerprint === "string" && /^[0-9a-f]{64}$/.test(locked.fingerprint) ? locked.fingerprint : null },
   };
 }
 
@@ -39,9 +49,10 @@ export function cardFromRecord(record) {
   return build({ ...record, demo: record.source === "demo", locked: { at: record.locked_at, fingerprint: record.sha256 } });
 }
 
-// The decision on the page, or null when there is no result to export yet.
+// The decision on the page, or null when there is no result to export yet. A decision that
+// is still being locked has no fingerprint, so it waits too.
 export function cardFromDeck(deck) {
-  if (deck.locked) return cardFromRecord(deck.locked);
+  if (deck.locked) return deck.locked.sha256 ? cardFromRecord(deck.locked) : null;
   if (!deck.scorecard) return null;
   const positions = Object.fromEntries(deck.lanes.filter((lane) => lane.position).map((lane) => [lane.id, lane.position]));
   return build({ question: deck.question, verdict: deck.scorecard.verdict, scorecard: deck.scorecard, positions, notes: deck.notes, demo: deck.mode === "replay" });
@@ -51,14 +62,15 @@ export const fileName = (card, extension) => `yuideck-decision-${card.locked?.fi
 
 const SOURCE = { demo: "Demo replay, written in advance with no AI call", live: "Live debate" };
 const ADVICE = "YuiDeck is a thinking aid. It does not give medical, legal or financial advice.";
-const lockedOn = (card) => (card.locked ? `Locked ${card.locked.at.slice(0, 16).replace("T", " ")} UTC` : "Draft, not locked");
+const lockedOn = (card) => (card.locked ? `Locked ${card.locked.at}` : "Draft, not locked");
 const outOf = (score, unit) => (score === null || score === undefined ? "Not given" : `${score}${unit}`);
 
 // --- Markdown ------------------------------------------------------------------
 
-// Text from a visitor or a model stays text: it cannot start a heading, a link or HTML.
+// Text from a visitor or a model stays text: it cannot start a heading, a named link or
+// HTML, and an entity such as &commat; is not turned back into the sign it stands for.
 const md = (value) => value
-  .replace(/[\\`*_{}[\]<>#|~]/g, "\\$&")
+  .replace(/[\\`*_{}[\]<>#|~&]/g, "\\$&")
   .replace(/^(\d+)([.)])/, "$1\\$2")
   .replace(/^[-+=]/, "\\$&");
 

@@ -112,9 +112,9 @@ const download = (record) => save(`yuideck-decision-${String(record.sha256).slic
 // Copies or saves the decision card: a locked record's, or the one on the page. Returns
 // what to tell the visitor.
 async function exportCard(kind, record) {
-  const card = record ? cardFromRecord(record) : cardFromDeck(deck);
-  if (!card) return "There is no result to export yet.";
   try {
+    const card = record ? cardFromRecord(record) : cardFromDeck(deck);
+    if (!card) return "There is no result to export yet.";
     if (kind === "copy") {
       await navigator.clipboard.writeText(toMarkdown(card));
       return "Copied. Paste it anywhere.";

@@ -540,6 +540,9 @@ h1.long { max-width: 52ch; font-size: clamp(21px, 1.7vw, 27px); line-height: 1.2
 #agent-app .ns-settings > summary { position: sticky; top: 0; z-index: 1; padding: 7px 16px; background: var(--raised); border-bottom: 1px solid var(--line); color: var(--fg); font-weight: 700; }
 #agent-app .ns-settings-body { padding: 8px 16px 12px; gap: 8px; }
 #agent-app .ns-settings-body > * { flex: none; }
+/* The rows below are reordered. Where the browser can, Tab follows what the eye sees. */
+#agent-app .ns-settings-body { reading-flow: flex-visual; }
+#agent-app .ns-start-actions { reading-flow: grid-order; }
 #agent-app .ns-settings-body :is(input, select) { min-height: 34px; border: 1px solid var(--control); background: var(--raised); color: var(--fg); font-size: 14px; }
 /* Start with the ways in: sign in or paste a key. The longer help follows. */
 #agent-app .ns-settings-body > :is(.ns-settings-advanced, #ns-profile-hint) { order: 3; }
