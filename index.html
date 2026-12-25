@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>YuiDeck: three agents argue your decision</title>
+    <meta name="description" content="Put a decision on the table. An advocate, a critic and a judge argue it side by side in your browser, and no other site is contacted without your OK.">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; frame-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'self'; require-trusted-types-for 'script'; trusted-types agentify-website">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <link rel="agent-manifest" href="agent-manifest.json">
+    <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <script src="js/theme.js"></script>
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#stage">Skip to the debate</a>
+
+    <header class="topbar">
+      <a class="brand" href="./"><img src="assets/mark.svg" alt="" width="28" height="28">YuiDeck</a>
+      <span class="mode" id="mode" role="status">Loading</span>
+      <span class="topbar-gap"></span>
+      <button class="bar-button" type="button" id="model-button" popovertarget="model-picker"><span class="bar-label">AI model</span> <strong id="model-name">Not connected</strong></button>
+      <a class="bar-button" href="#privacy"><span class="bar-label">Private fields</span> <strong id="shield-count">Blocked</strong></a>
+      <button class="bar-button" type="button" id="theme-toggle">Light theme</button>
+    </header>
+
+    <div class="popover" id="model-picker" popover>
+      <h2>Choose how hard it thinks</h2>
+      <p>These run through OpenRouter with your own account. One sign-in covers Claude, GPT, Gemini, DeepSeek, Qwen and free models.</p>
+      <div id="model-presets"></div>
+      <p id="model-hint" role="status"></p>
+      <button type="button" class="quiet" id="open-settings">Use Otari or another provider</button>
+    </div>
+
+    <div class="cockpit">
+      <aside class="squad" aria-label="Agents">
+        <section aria-labelledby="squad-heading">
+          <h2 id="squad-heading">Your squad</h2>
+          <p class="squad-lead"><strong>Moderator</strong> Runs the debate and answers you</p>
+          <ul id="squad-roles" class="squad-list"></ul>
+        </section>
+        <section aria-labelledby="peers-heading">
+          <h2 id="peers-heading">Outside agents</h2>
+          <p class="hint">Agents on other sites. Nothing is contacted until you allow it.</p>
+          <button type="button" class="quiet wide" id="add-agent-open">Add external agent</button>
+          <ul id="peer-list" class="peer-list"></ul>
+        </section>
+      </aside>
+
+      <main id="stage" tabindex="-1">
+        <section id="decision" class="decision" aria-label="Decision"></section>
+        <section id="lanes" class="lanes" aria-label="Agent lanes"></section>
+        <section id="verdict" class="verdict" aria-label="Verdict"></section>
+        <section id="privacy" class="privacy" aria-labelledby="privacy-heading">
+          <div class="panel">
+            <div class="panel-head">
+              <h2 id="privacy-heading">Privacy firewall</h2>
+              <button type="button" id="leak-test">Simulate leak attempt</button>
+            </div>
+            <p class="hint">Sample private details. The AI model never sees any of them. Other sites get only the fields marked shareable, and only after you allow the contact.</p>
+            <div id="firewall"></div>
+            <p id="leak-result" class="leak-result" role="status"></p>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Activity log</h2></div>
+            <div id="audit"></div>
+          </div>
+        </section>
+      </main>
+
+      <aside class="dock" id="live" aria-labelledby="live-heading">
+        <div class="dock-head">
+          <h2 id="live-heading">Live debate</h2>
+          <p id="assistant-status" role="status">Connecting the agents. If this message stays, they could not load, and the replay still works.</p>
+        </div>
+        <div id="agent-app">
+          <div data-ns-slot="header"></div>
+          <div data-ns-slot="settings"></div>
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+      </aside>
+    </div>
+
+    <dialog id="add-agent" class="sheet" aria-labelledby="add-agent-title">
+      <h2 id="add-agent-title" tabindex="-1" autofocus>Add an external agent</h2>
+      <p>Paste its web address or its JSON. YuiDeck reads its public files as text and never runs its code.</p>
+      <form id="add-agent-form" novalidate>
+        <label for="add-agent-target">Address or JSON</label>
+        <textarea id="add-agent-target" rows="4" spellcheck="false" placeholder="https://peer.example/net" aria-describedby="add-agent-error"></textarea>
+        <p id="add-agent-error" class="field-error" role="alert"></p>
+        <div id="add-agent-report"></div>
+        <div class="sheet-actions">
+          <button type="submit" class="primary" id="add-agent-check">Check it</button>
+          <button type="button" id="add-agent-close">Close</button>
+        </div>
+      </form>
+    </dialog>
+
+    <noscript><p class="noscript">YuiDeck runs in your browser, so it needs JavaScript.</p></noscript>
+  </body>
+</html>

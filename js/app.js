@@ -1,0 +1,305 @@
+// Starts the page: draws the deck, wires the buttons, then boots the unmodified runtime.
+import { deck } from "./deck.js";
+import { ROLES } from "./deck-store.js";
+import { askFailClosed } from "./consent.js";
+import { askConsent, askLock } from "./dialogs.js";
+import { h } from "./dom.js";
+import { inspectJson, inspectUrl, parseTarget } from "./external-agent.js";
+import { LiveDeck } from "./live.js";
+import { OPENROUTER_ROUTER, PEER_SITES } from "./presets.js";
+import { privateValuesIn, splitFields } from "./privacy.js";
+import { playDemo } from "./replay.js";
+import { View } from "./view.js";
+
+const $ = (selector) => document.querySelector(selector);
+const siteBase = new URL("../", import.meta.url).href;
+let replay = null; // the running replay's AbortController
+let engine = null;
+
+// --- Replay ------------------------------------------------------------------
+
+function stopReplay() {
+  replay?.abort(new DOMException("Replay stopped", "AbortError"));
+  replay = null;
+  view.replaying = null;
+}
+
+async function startReplay(demo) {
+  if (deck.running) return;
+  stopReplay();
+  const mine = new AbortController();
+  replay = mine;
+  view.replaying = demo.id;
+  try {
+    await playDemo(deck, demo, {
+      signal: mine.signal,
+      askConsent: (details, signal) => askFailClosed((inner) => askConsent(details, inner), { signal }),
+      askLock: (preview, signal) => askLock(preview, signal, { simulated: true }),
+    });
+  } catch (error) {
+    // Whoever stopped the replay also tidies the deck. A live run may own it by now.
+    if (error?.name !== "AbortError") throw error;
+  } finally {
+    if (replay === mine) {
+      replay = null;
+      view.replaying = null;
+      view.render();
+    }
+  }
+}
+
+// --- Live input ----------------------------------------------------------------
+
+function useLive(text) {
+  const input = $("#ns-input");
+  $("#live").scrollIntoView({ block: "nearest" });
+  if (!input) return;
+  if (text) input.value = text;
+  input.focus();
+}
+
+function newDecision() {
+  stopReplay();
+  $("#ns-newchat")?.click();
+  deck.newDecision();
+}
+
+async function lockFromPage() {
+  const { scorecard } = deck;
+  if (!scorecard) return;
+  const args = { verdict: scorecard.verdict, rationale: scorecard.summary };
+  const check = deck.checkLock(args);
+  if (!check.ok) return;
+  if ((await askLock(check.preview, undefined, { simulated: deck.mode === "replay" })) !== true) {
+    deck.log({ type: "lock", decision: "Cancelled", detail: "Nothing was locked", simulated: deck.mode === "replay" });
+    return;
+  }
+  deck.approveLock(check.preview);
+  await deck.lockDecision(args);
+}
+
+function download(record) {
+  const url = URL.createObjectURL(new Blob([`${JSON.stringify(record, null, 2)}\n`], { type: "application/json" }));
+  h("a", { href: url, download: `yuideck-decision-${String(record.sha256).slice(0, 12)}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// --- Outside agents ----------------------------------------------------------------
+
+const reportText = (report) => `${report.agents.length} ${report.agents.length === 1 ? "agent" : "agents"}, led by ${report.front || "no one"}`;
+
+// Ask, then read the site's public files. Returns the report, or throws with the reason.
+async function checkSite(target, site) {
+  const { blocked } = splitFields(deck.privateContext);
+  const decision = await askFailClosed((signal) => askConsent({ site, blocked, inspect: true }, signal));
+  deck.log({ type: "consent", decision: decision === "allow" ? "Allowed" : "Declined", origin: site.origin, detail: decision === "allow" ? "Read its public files" : "Nothing was sent" });
+  return inspectUrl(target, decision);
+}
+
+async function connectSite(site) {
+  const save = (state, message) => deck.savePeer({ id: site.url, name: site.name, origin: site.origin, state, message });
+  save("checking", "Waiting for your answer");
+  try {
+    const report = await checkSite(parseTarget(site.url), site);
+    save(report.ok ? "checked" : "failed", report.ok ? `Checked: ${reportText(report)}` : `Problem: ${report.errors[0]}`);
+    if (report.ok) deck.ensurePeerLane(site.url, site.name, site.origin);
+  } catch (error) {
+    save("failed", error.message);
+  }
+}
+
+function showReport(report, callable) {
+  const list = (title, items) => (items.length ? [h("h3", {}, title), h("ul", {}, items.map((item) => h("li", {}, item)))] : []);
+  $("#add-agent-report").replaceChildren(h("div", { class: `report ${report.ok ? "ok" : "no"}` },
+    h("p", {}, h("strong", {}, report.ok ? "It can be read and its structure is valid." : "It has problems.")),
+    h("p", {}, `${report.brand || report.name}. ${report.agents.length ? reportText(report) : "Agents not checked"}.`),
+    ...list("Problems", report.errors),
+    ...list("Worth knowing", report.warnings),
+    h("p", { class: "hint" }, callable ? "YuiDeck can ask this site, with your approval each time." : "For review only. YuiDeck's published policy names the sites it may ask, and this one isn't on the list.")));
+}
+
+async function checkPasted(event) {
+  event.preventDefault();
+  const error = $("#add-agent-error");
+  const button = $("#add-agent-check");
+  error.textContent = "";
+  $("#add-agent-report").replaceChildren();
+  button.disabled = true;
+  try {
+    const target = parseTarget($("#add-agent-target").value);
+    if (target.kind === "json") {
+      showReport(inspectJson(target.text), false);
+      return;
+    }
+    const site = { name: target.host, origin: target.origin };
+    const report = await checkSite(target, site);
+    const known = PEER_SITES.find((item) => item.url === report.url);
+    showReport(report, Boolean(known));
+    deck.savePeer({
+      id: report.url,
+      name: known?.name || String(report.brand).slice(0, 60),
+      origin: target.origin,
+      summary: known ? "" : "Review only",
+      state: report.ok ? "checked" : "failed",
+      message: report.ok ? `Checked: ${reportText(report)}` : `Problem: ${report.errors[0]}`,
+    });
+    if (known && report.ok) deck.ensurePeerLane(known.url, known.name, known.origin);
+  } catch (problem) {
+    error.textContent = problem.message;
+    $("#add-agent-target").focus();
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// --- Privacy firewall ------------------------------------------------------------------
+
+function leakTest() {
+  const values = deck.privateContext;
+  const { sent, blocked } = splitFields(values);
+  const caught = privateValuesIn(`Please review this. Budget: ${values.private_budget}. Contact: ${values.internal_email}.`, values);
+  view.leaks = { sent, blocked };
+  deck.log({ type: "firewall", decision: "Blocked", detail: "Leak test, attached fields", fields: blocked, simulated: true });
+  deck.log({ type: "firewall", decision: "Blocked", detail: "Leak test, values hidden in the message", fields: caught, simulated: true });
+  $("#leak-result").textContent = `Tried to send all ${blocked.length + sent.length} fields: ${blocked.length} were stopped. Then tried to hide ${caught.length} of them in the message text: the whole message was stopped. Nothing left this page.`;
+}
+
+// --- AI model ------------------------------------------------------------------------------
+
+function openSettings() {
+  $("#model-picker").hidePopover?.();
+  const settings = $("#agent-app .ns-settings");
+  if (settings) settings.open = true;
+  ($("#ns-connect-openrouter") || $("#ns-key"))?.focus();
+}
+
+// Fill in the runtime's own settings panel and let it save, so the setup keeps its format.
+function chooseModel(preset) {
+  const key = $("#ns-key");
+  const hint = $("#model-hint");
+  if (!key) {
+    hint.textContent = "The live agents are still loading.";
+    return;
+  }
+  if (!key.value.trim().startsWith("sk-or-")) {
+    hint.textContent = "Connect OpenRouter first, then pick again. Your first connection starts on the free model.";
+    openSettings();
+    $("#assistant-status").textContent = hint.textContent;
+    return;
+  }
+  for (const [selector, value] of [["#ns-router", OPENROUTER_ROUTER], ["#ns-model", preset.id]]) {
+    $(selector).value = value;
+    $(selector).dispatchEvent(new Event("input"));
+  }
+  hint.textContent = `Switching to ${preset.maker}. The page will reload.`;
+  $("#ns-apply").click();
+}
+
+// --- Start ------------------------------------------------------------------------------------
+
+const view = new View(deck, {
+  replay: startReplay,
+  stopReplay: () => {
+    stopReplay();
+    deck.endRun();
+  },
+  newDecision,
+  useLive,
+  lock: lockFromPage,
+  download,
+  addNote: (event) => {
+    event.preventDefault();
+    const input = event.target.elements.note;
+    const text = input.value;
+    input.value = "";
+    const result = deck.saveNote({ text });
+    if (!result.ok) {
+      input.value = text;
+      input.setCustomValidity(result.reason);
+      input.reportValidity();
+      input.addEventListener("input", () => input.setCustomValidity(""), { once: true });
+    }
+  },
+  removeNote: (id) => deck.removeNote(id),
+  connect: connectSite,
+  askSite: (site) => useLive(site.ask),
+  removePeer: (id) => deck.removePeer(id),
+  model: chooseModel,
+});
+
+let queued = false;
+deck.subscribe(() => {
+  if (queued) return;
+  queued = true;
+  // A timer, not an animation frame, so a background tab stays up to date too.
+  setTimeout(() => {
+    queued = false;
+    view.render();
+  });
+});
+view.render();
+
+const themeToggle = $("#theme-toggle");
+const showTheme = () => {
+  themeToggle.textContent = document.documentElement.dataset.theme === "dark" ? "Light theme" : "Dark theme";
+};
+showTheme();
+themeToggle.addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try {
+    localStorage.setItem("yuideck-theme", next);
+  } catch {
+    // The choice lasts until the page closes.
+  }
+  showTheme();
+});
+$("#leak-test").addEventListener("click", leakTest);
+$("#open-settings").addEventListener("click", openSettings);
+$("#add-agent-open").addEventListener("click", () => $("#add-agent").showModal());
+$("#add-agent-close").addEventListener("click", () => $("#add-agent").close());
+$("#add-agent-form").addEventListener("submit", checkPasted);
+
+async function bootLive() {
+  const status = $("#assistant-status");
+  try {
+    const { boot } = await import("../runtime/index.js");
+    ({ engine } = await boot("#agent-app", {
+      originUrl: siteBase,
+      sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
+    }));
+    const live = new LiveDeck({ engine, deck, askConsent, askLock, onRunStart: stopReplay });
+    live.attach();
+    // The runtime clears private context on New chat. Its own handler runs first.
+    $("#ns-newchat").addEventListener("click", () => {
+      live.seedPrivateContext();
+      if (!deck.running && deck.mode === "live") deck.newDecision();
+    });
+    const input = $("#ns-input");
+    const idle = input.placeholder;
+    // The runtime puts its own idle placeholder back after each turn.
+    const prompt = () => {
+      if (input.placeholder === idle) input.placeholder = "What are you deciding?";
+    };
+    prompt();
+    new MutationObserver(prompt).observe(input, { attributeFilter: ["placeholder"] });
+    input.setAttribute("aria-label", "What are you deciding?");
+    const needsKey = !engine.mockLLM && !engine.publisherFundedLLM && (!engine.byokKey || engine.byokKey === "demo");
+    view.live = { ready: true, needsKey, model: engine.modelOverride || engine.callerModel() };
+    status.textContent = needsKey
+      ? "Sign in with OpenRouter for free models, or paste a key. Your key stays in this browser."
+      : "Your messages go to the AI provider you picked. You confirm anything that can't be undone.";
+    const greeting = $("#ns-msgs .ns-msg.bot");
+    if (greeting) {
+      greeting.textContent = needsKey
+        ? "Connect an AI model above, then tell me what you are deciding. No key? Watch a replay instead."
+        : `Tell me what you are deciding, with any facts and limits that matter. The ${Object.values(ROLES).map((role) => role.name.toLowerCase()).join(", ").replace(/, ([^,]*)$/, " and $1")} will argue it out in their lanes.`;
+    }
+  } catch (error) {
+    status.textContent = "The live agents could not load. The replay still works.";
+    console.error("Runtime startup failed", error);
+  }
+  view.render();
+}
+
+await bootLive();
