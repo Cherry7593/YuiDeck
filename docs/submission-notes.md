@@ -45,10 +45,10 @@ JavaScript, HTML, CSS, the agentic-web browser runtime, OpenRouter, Otari
 | Time | On screen | Voice-over |
 | --- | --- | --- |
 | 0:00 to 0:10 | The empty deck | "Ask one AI about a big decision and it usually agrees with you. YuiDeck gives you an argument instead." |
-| 0:10 to 0:30 | Press "Quit my job to build an app?". Advocate and critic fill in. | "This is a replay, so it needs no key. The advocate makes the case. The critic goes after it." |
+| 0:10 to 0:30 | Press "Try a quick demo". Advocate and critic fill in. | "This is a replay, so it needs no key. The advocate makes the case. The critic goes after it." |
 | 0:30 to 0:48 | The consent card. Point at the address, the message and the blocked fields. Press Allow once. | "The judge wants a second opinion from another site. I see who, why and what would be sent. If I close this, the answer is no." |
-| 0:48 to 1:02 | The verdict, then the lock dialog. Confirm. Press Verify. | "The verdict: revise. I lock it, and I can check the record against its fingerprint." |
-| 1:02 to 1:14 | Press Simulate leak attempt | "Private fields are blocked by default. They travel beside my messages, not in them, and other sites get only the two I can share." |
+| 0:48 to 1:02 | The verdict, then the lock dialog. Confirm. Open the Locked decisions tab and press Verify. | "The verdict: revise. I lock it, and I can check the record against its fingerprint." |
+| 1:02 to 1:14 | Press Firewall at the top, then Simulate leak attempt | "Private fields are blocked by default. They travel beside my messages, not in them, and other sites get only the two I can share." |
 | 1:14 to 1:40 | Connected to OpenRouter, type a real question. The lanes work. | "Now for real. I signed in to OpenRouter, and the agents run right here in the browser." |
 | 1:40 to 1:50 | The full deck, then the logo | "YuiDeck. Get the argument before you make the decision." |
 

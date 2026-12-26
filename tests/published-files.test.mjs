@@ -71,6 +71,28 @@ test("the page keeps its assistant open to the official check and to Trusted Typ
   }
 });
 
+test("the settings and chat controls the official check uses are never hidden", async () => {
+  const css = (await text("styles.css")).replace(/\/\*[\s\S]*?\*\//g, "");
+  const hiding = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /display:\s*none|visibility:\s*hidden|opacity:\s*0(?![.\d])/.test(body));
+  assert.ok(hiding.length > 0);
+  for (const [, selector] of hiding) {
+    assert.doesNotMatch(selector, /#ns-(key|apply|input|send|connect-)|ns-action|ns-start-actions|ns-inputbar|ns-settings(-body)?\s*(,|$)/, selector.trim());
+  }
+  const html = await text("index.html");
+  const app = html.slice(html.indexOf('id="agent-app"'), html.indexOf("</aside>"));
+  for (const slot of ["header", "settings", "chat", "agents"]) assert.match(app, new RegExp(`<div data-ns-slot="${slot}"></div>`));
+});
+
+test("the tools are tabs with one open panel, and the top bar reaches the right ones", async () => {
+  const html = await text("index.html");
+  const tabs = [...html.matchAll(/role="tab" id="([^"]+)" aria-controls="([^"]+)" aria-selected="([^"]+)"/g)];
+  const panels = [...html.matchAll(/role="tabpanel" id="([^"]+)" aria-labelledby="([^"]+)"( hidden)?/g)];
+  assert.deepEqual(tabs.map(([, id, panel]) => [panel, id]), panels.map(([, id, tab]) => [id, tab]));
+  assert.deepEqual(panels.filter(([, , , hidden]) => !hidden).map(([, id]) => id), ["peers"]);
+  assert.deepEqual(tabs.filter(([, , , selected]) => selected === "true").map(([, , panel]) => panel), ["peers"]);
+  assert.deepEqual([...html.matchAll(/data-open-tab="([^"]+)"/g)].map(([, id]) => id), ["privacy", "peers"]);
+});
+
 test("each demo passes the same rules as a live debate", () => {
   for (const demo of DEMOS) {
     const store = new DeckStore();

@@ -4,10 +4,8 @@
 export const DEMOS = Object.freeze([
   {
     id: "indie-app",
-    label: "Quit my job to build an app?",
+    label: "Quit my job?",
     question: "Should I quit my job to build an indie app? I have 8 months of savings and 40 people on a waitlist.",
-    category: "Career",
-    teaser: "8 months of savings, 40 people waiting, no paying customer yet.",
     advocate: {
       thoughts: ["Eight months of savings is a real runway", "A waitlist means some people already care"],
       headline: "You have a runway and early interest. Few people start with both.",
@@ -43,10 +41,8 @@ export const DEMOS = Object.freeze([
   },
   {
     id: "four-day-week",
-    label: "Move my team to a 4-day week?",
+    label: "4-day week?",
     question: "Should our 9-person support team switch to a 4-day workweek? We answer customers Monday to Friday.",
-    category: "Team",
-    teaser: "9 people, customers five days a week, and one free day at stake.",
     advocate: {
       thoughts: ["Rested people make fewer mistakes", "It is a benefit that costs no salary"],
       headline: "A shorter week can keep good people without raising salaries.",
@@ -82,10 +78,8 @@ export const DEMOS = Object.freeze([
   },
   {
     id: "used-ev",
-    label: "Buy a used EV or keep my hybrid?",
+    label: "Used EV vs hybrid?",
     question: "Should I buy a used EV or keep my paid-off hybrid? I drive 25 miles a day and rent an apartment with no charger.",
-    category: "Money",
-    teaser: "25 miles a day, a paid-off car, and nowhere to charge at home.",
     advocate: {
       thoughts: ["25 miles a day is easy for any EV", "Fewer moving parts to service"],
       headline: "Your short daily drive is exactly what a used EV is good at.",

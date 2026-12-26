@@ -7,19 +7,19 @@ YuiDeck is a browser-only app for people facing an everyday choice: quit a job, 
 ## Quick demo
 
 1. Serve the folder (below) and open the page.
-2. Press **Quit my job to build an app?** No key is needed. The replay is labelled as one: it is written in advance and calls no model.
+2. Press **Try a quick demo**. No key is needed. The replay is labelled as one: it is written in advance and calls no model.
 3. Answer the two questions it asks: whether to contact another site, and whether to lock the decision. Try **Decline** or Esc too.
-4. Press **Simulate leak attempt** in the Privacy firewall panel.
-5. To run real agents, press **Connect with OpenRouter** (free models available) and type your own decision.
+4. Press **Firewall** at the top, then **Simulate leak attempt**.
+5. To run real agents, press **Connect with OpenRouter** (free models available), then **Ask my own question**.
 
 ## What it does
 
 - **Side-by-side lanes.** Each agent's status, steps, position and score appear as it works.
-- **Balance and verdict.** One bar weighs the advocate's case strength against the critic's risk severity. The verdict card shows Go, Revise or Hold with the judge's confidence, the top risks and next steps you can tick off.
+- **Balance and verdict.** Once a side has scored, one bar weighs the advocate's case strength against the critic's risk severity. The verdict card shows Go, Revise or Hold with the judge's confidence, the top risks and next steps you can tick off.
 - **Decision card.** Copy the result as Markdown, or download it as `.md` or as a PNG drawn in your browser. Nothing is uploaded.
 - **Outside agents.** Three agent sites are suggested. You can also paste any agent site's address or JSON to have its public files checked. Its code is never run.
 - **Consent that fails closed.** A card names the site, the reason, the message and the fields. Only **Allow once** counts. Esc, closing the card, an error or 2 minutes of silence all mean no.
-- **Locked decisions.** After you confirm, a decision becomes a record with a SHA-256 fingerprint. **Verify** checks that the record still matches the fingerprint stored with it. Someone who can edit this browser's storage could replace both, so download a copy if it matters. The fingerprint does not prove who made the record.
+- **Locked decisions.** After you confirm, a decision becomes a record with a SHA-256 fingerprint. It is listed in the **Locked decisions** tab, where **Verify** checks that the record still matches the fingerprint stored with it. Someone who can edit this browser's storage could replace both, so download a copy if it matters. The fingerprint does not prove who made the record.
 
 ## Architecture
 
@@ -50,6 +50,7 @@ Everything runs in the page: the official runtime (`runtime/`, unmodified) loads
 | `js/fetch-guard.js`, `js/key-cookie.js` | The network boundary, and keeping keys out of cookies |
 | `js/balance.js`, `js/export-card.js` | The balance of the two scores, and the exported decision card |
 | `js/demos.js`, `js/replay.js` | The scripted replays |
+| `js/view.js`, `js/tabs.js` | Drawing the deck, and the tabs under it |
 | `runtime/`, `tools/`, `templates/` | Copies from the official repository |
 
 ## MVP Profile 0.3 compliance
@@ -67,7 +68,7 @@ The bridge is open to every site, so its reads return only the published example
 
 ## Models and keys
 
-- **OpenRouter** is the default. **Connect with OpenRouter** signs you in with no key to copy and starts on a free model. The **AI model** button then switches between Fast, Balanced and Deep reasoning.
+- **OpenRouter** is the default. **Connect with OpenRouter** signs you in with no key to copy and starts on a free model. The **AI model** button in the Live debate column then switches between Fast, Balanced and Deep reasoning.
 - **Otari** has its own US and EU sign-in buttons.
 - **Anything else** that speaks the OpenAI format works through **Advanced settings**, if it allows browser requests (CORS). Otherwise put a proxy such as LiteLLM in front of it.
 
@@ -107,7 +108,7 @@ node conformance/check_site.mjs http://127.0.0.1:8080/ --local-site
 
 YuiDeck 是纯浏览器的「方案辩论室」：把一个决定放上桌，正方、反方和裁判三个 Agent 并排辩论，最后给出 Go / Revise / Hold 评分卡。
 
-- **不填 Key 就能看**：点任意一个示例按钮。回放是预先写好的，页面会明确标注。
+- **不填 Key 就能看**：点 **Try a quick demo**，或旁边的任意一个示例。回放是预先写好的，页面会明确标注。
 - **真实运行**：点 **Connect with OpenRouter** 登录，可用免费模型，然后输入自己的问题。
 - **联系外部站点前一定先问你**：只有点「Allow once」才放行，关闭、按 Esc 或不回应都算拒绝。
 - **本地运行**：`npm run serve`，打开 http://127.0.0.1:8080/ 。部署时把整个目录发布到 GitHub Pages 即可，无需构建。

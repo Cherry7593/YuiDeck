@@ -6,9 +6,9 @@ import { PARTNER_RULE, redactKeys, redactPrivate, sampleValues, splitFields } fr
 import { PEER_SITES } from "./presets.js";
 
 export const ROLES = Object.freeze({
-  advocate: { name: "Advocate", job: "Makes the strongest case for it" },
+  advocate: { name: "Advocate", job: "Makes the case for it" },
   critic: { name: "Critic", job: "Finds what could go wrong" },
-  judge: { name: "Judge", job: "Weighs both, then scores it" },
+  judge: { name: "Judge", job: "Scores both and decides" },
 });
 
 export const STATUSES = Object.freeze({

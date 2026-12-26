@@ -12,6 +12,7 @@ import { LiveDeck } from "./live.js";
 import { OPENROUTER_ROUTER, PEER_SITES } from "./presets.js";
 import { privateValuesIn, splitFields } from "./privacy.js";
 import { playDemo } from "./replay.js";
+import { startTabs } from "./tabs.js";
 import { View } from "./view.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -36,6 +37,13 @@ const guard = new FetchGuard({
 window.fetch = guard.fetch;
 keepKeysOutOfCookies();
 
+// The buttons at the top swap with each step, so the pressed one may be gone after a
+// redraw. Hand its keyboard focus to the one that took its place.
+function refocus(key) {
+  view.render();
+  if (document.activeElement === document.body) $(`#decision [data-key="${key}"]`)?.focus({ preventScroll: true });
+}
+
 // --- Replay ------------------------------------------------------------------
 
 function stopReplay() {
@@ -51,11 +59,13 @@ async function startReplay(demo) {
   replay = mine;
   view.replaying = demo.id;
   try {
-    await playDemo(deck, demo, {
+    const playing = playDemo(deck, demo, {
       signal: mine.signal,
       askConsent: (details, signal) => askFailClosed((inner) => askConsent(details, inner), { signal }),
       askLock: (preview, signal) => askLock(preview, signal, { simulated: true }),
     });
+    refocus("stop");
+    await playing;
   } catch (error) {
     // Whoever stopped the replay also tidies the deck. A live run may own it by now.
     if (error?.name !== "AbortError") throw error;
@@ -63,7 +73,7 @@ async function startReplay(demo) {
     if (replay === mine) {
       replay = null;
       view.replaying = null;
-      view.render();
+      refocus("new");
     }
   }
 }
@@ -82,6 +92,7 @@ function newDecision() {
   stopReplay();
   $("#ns-newchat")?.click();
   deck.newDecision();
+  refocus("demo");
 }
 
 async function lockFromPage() {
@@ -272,6 +283,7 @@ const view = new View(deck, {
   stopReplay: () => {
     stopReplay();
     deck.endRun();
+    refocus("new");
   },
   newDecision,
   useLive,
@@ -312,7 +324,7 @@ view.render();
 
 const themeToggle = $("#theme-toggle");
 const showTheme = () => {
-  themeToggle.textContent = document.documentElement.dataset.theme === "dark" ? "Light theme" : "Dark theme";
+  themeToggle.setAttribute("aria-label", `Theme: switch to ${document.documentElement.dataset.theme === "dark" ? "light" : "dark"}`);
 };
 showTheme();
 themeToggle.addEventListener("click", () => {
@@ -330,6 +342,22 @@ $("#open-settings").addEventListener("click", openSettings);
 $("#add-agent-open").addEventListener("click", () => $("#add-agent").showModal());
 $("#add-agent-close").addEventListener("click", () => $("#add-agent").close());
 $("#add-agent-form").addEventListener("submit", checkPasted);
+
+startTabs();
+
+// Fold the settings a first visit does not need. The runtime's own elements move, whole,
+// into one closed "No key yet?" line, so its code still finds and updates them.
+function foldKeyHelp() {
+  const help = $("#agent-app .ns-key-help");
+  if (!help) return;
+  const fold = h("details", { class: "key-fold" }, h("summary", {}, "No key yet? How to get one"));
+  const hints = [...document.querySelectorAll("#agent-app .ns-settings-body > .ns-hint:not([id])")].reverse(); // the free route first
+  help.before(fold);
+  fold.append(...hints, help);
+  // The runtime's opening hint repeats what the buttons beside it say. Later ones matter.
+  const hint = $("#ns-profile-hint");
+  if (hint.textContent.trim().startsWith("To start, ")) hint.textContent = "";
+}
 
 async function bootLive() {
   const status = $("#assistant-status");
@@ -358,17 +386,21 @@ async function bootLive() {
     input.setAttribute("aria-label", "What are you deciding?");
     const needsKey = !engine.mockLLM && !engine.publisherFundedLLM && (!engine.byokKey || engine.byokKey === "demo");
     view.live = { ready: true, needsKey, model: engine.modelOverride || engine.callerModel() };
-    status.textContent = needsKey
-      ? "Sign in with OpenRouter for free models, or paste a key. Your key stays in this browser."
-      : "Your messages go to the AI provider you picked. You confirm anything that can't be undone.";
+    $("#agent-app").dataset.needsKey = String(needsKey);
+    if (needsKey) {
+      foldKeyHelp();
+      status.replaceChildren("Use your own AI key, or try a demo ", h("span", { class: "when-wide" }, "on the left."), h("span", { class: "when-narrow" }, "above."));
+    } else {
+      status.textContent = "Your messages go to the AI provider you picked.";
+    }
     const greeting = $("#ns-msgs .ns-msg.bot");
     if (greeting) {
       greeting.textContent = needsKey
-        ? "Connect an AI model above, then tell me what you are deciding. No key? Watch a replay instead."
+        ? "Your answers will show up here."
         : `Tell me what you are deciding, with any facts and limits that matter. The ${Object.values(ROLES).map((role) => role.name.toLowerCase()).join(", ").replace(/, ([^,]*)$/, " and $1")} will argue it out in their lanes.`;
     }
   } catch (error) {
-    status.textContent = "The live agents could not load. The replay still works.";
+    status.textContent = "The live agents could not load. The demo still works.";
     console.error("Runtime startup failed", error);
   }
   view.render();

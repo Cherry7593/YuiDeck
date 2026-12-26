@@ -17,12 +17,13 @@
     <a class="skip" href="#stage">Skip to the debate</a>
 
     <header class="topbar">
-      <a class="brand" href="./"><img src="assets/mark.svg" alt="" width="28" height="28">YuiDeck</a>
-      <span class="mode" id="mode" role="status">Loading</span>
-      <span class="topbar-gap"></span>
-      <button class="bar-button" type="button" id="model-button" popovertarget="model-picker"><span class="bar-label">AI model</span> <strong id="model-name">Not connected</strong></button>
-      <a class="bar-button" href="#privacy"><span class="bar-label">Private fields</span> <strong id="shield-count">Blocked</strong></a>
-      <button class="bar-button" type="button" id="theme-toggle">Dark theme</button>
+      <a class="brand" href="./"><img src="assets/mark.svg" alt="" width="24" height="24">YuiDeck</a>
+      <span class="mode" id="mode" role="status">Demo</span>
+      <nav class="topbar-links" aria-label="Page">
+        <button class="quiet" type="button" data-open-tab="privacy">Firewall</button>
+        <button class="quiet" type="button" data-open-tab="peers">Peers</button>
+        <button class="quiet" type="button" id="theme-toggle">Theme</button>
+      </nav>
     </header>
 
     <div class="popover" id="model-picker" popover>
@@ -34,70 +35,68 @@
     </div>
 
     <div class="cockpit">
-      <aside class="squad" aria-label="Agents">
-        <section aria-labelledby="squad-heading">
-          <p class="code" aria-hidden="true">SYS.SQUAD</p>
-          <h2 id="squad-heading">Your squad</h2>
-          <p class="squad-lead"><strong>Moderator</strong> Runs the debate and answers you</p>
-          <ul id="squad-roles" class="squad-list"></ul>
-        </section>
-        <section aria-labelledby="peers-heading">
-          <p class="code" aria-hidden="true">NET.PEERS</p>
-          <h2 id="peers-heading">Outside agents</h2>
-          <p class="hint">Agents on other sites. Nothing is contacted until you allow it.</p>
-          <button type="button" class="quiet wide" id="add-agent-open">Add external agent</button>
-          <ul id="peer-list" class="peer-list"></ul>
-        </section>
-      </aside>
-
       <main id="stage" tabindex="-1">
         <section id="decision" class="decision" aria-label="Decision"></section>
         <p id="announce" class="sr-only" role="status"></p>
-        <section id="balance" class="balance panel" aria-labelledby="balance-heading">
+        <section id="balance" class="balance panel" aria-labelledby="balance-heading" hidden>
           <h2 id="balance-heading" class="sr-only">Balance of the two sides</h2>
-          <p class="side r-advocate"><span class="side-name">Advocate <span>case strength</span></span> <strong id="balance-advocate">00</strong></p>
-          <p class="balance-text" id="balance-text">Awaiting input</p>
-          <p class="side r-critic"><strong id="balance-critic">00</strong> <span class="side-name">Critic <span>risk severity</span></span></p>
+          <p class="side r-advocate"><span class="side-name">Advocate <span>case strength</span></span> <strong id="balance-advocate"></strong></p>
+          <p class="balance-text" id="balance-text"></p>
+          <p class="side r-critic"><strong id="balance-critic"></strong> <span class="side-name">Critic <span>risk severity</span></span></p>
           <div class="beam" aria-hidden="true">
             <i class="arm r-advocate"></i>
             <i class="arm r-critic"></i>
             <i class="needle"></i>
           </div>
-          <p class="beam-ticks" aria-hidden="true"><span>100</span><span>50</span><span>0</span><span>50</span><span>100</span></p>
         </section>
         <section id="verdict" class="verdict" aria-label="Verdict"></section>
         <section id="lanes" class="lanes" aria-label="Agent lanes"></section>
-        <section id="records" class="records" aria-label="Notes and locked decisions"></section>
-        <section id="privacy" class="privacy" aria-labelledby="privacy-heading">
-          <div class="panel">
-            <div class="panel-head">
-              <div><p class="code" aria-hidden="true">FW.SLY_DATA</p><h2 id="privacy-heading">Privacy firewall</h2></div>
-              <button type="button" id="leak-test">Simulate leak attempt</button>
-            </div>
-            <p class="hint">Sample private details, carried beside your messages and never put in them. Other sites get only the fields marked shareable, and only after you allow the contact.</p>
-            <div id="firewall"></div>
-            <div id="leak-result" class="leak-result" role="status"></div>
-          </div>
-          <div class="panel">
-            <div class="panel-head"><div><p class="code" aria-hidden="true">LOG.AUDIT</p><h2>Activity log</h2></div></div>
-            <div id="audit"></div>
-          </div>
-        </section>
+        <section id="notes" aria-label="Notes and limits"></section>
       </main>
 
       <aside class="dock" id="live" aria-labelledby="live-heading">
-        <div class="dock-head">
-          <p class="code" aria-hidden="true">SYS.LIVE</p>
-          <h2 id="live-heading">Live debate</h2>
-          <p id="assistant-status" role="status">Connecting the agents. If this message stays, they could not load, and the replay still works.</p>
-        </div>
-        <div id="agent-app">
-          <div data-ns-slot="header"></div>
+        <div id="agent-app" data-needs-key="true">
+          <div class="dock-head">
+            <h2 id="live-heading">Live debate</h2>
+            <div data-ns-slot="header"></div>
+            <p id="assistant-status" role="status">Loading the live agents. The demo works without them.</p>
+            <button type="button" id="model-button" popovertarget="model-picker" hidden>AI model: <strong id="model-name">Not connected</strong></button>
+          </div>
           <div data-ns-slot="settings"></div>
           <div data-ns-slot="chat"></div>
           <div data-ns-slot="agents"></div>
         </div>
       </aside>
+
+      <section class="tools" id="tools" aria-label="Outside agents, privacy and records">
+        <div class="tabs" role="tablist" aria-label="Outside agents, privacy and records">
+          <button type="button" role="tab" id="tab-peers" aria-controls="peers" aria-selected="true">Outside agents</button>
+          <button type="button" role="tab" id="tab-privacy" aria-controls="privacy" aria-selected="false" tabindex="-1">Privacy firewall <span class="count" id="shield-count"></span></button>
+          <button type="button" role="tab" id="tab-activity" aria-controls="activity" aria-selected="false" tabindex="-1">Activity log <span class="count" id="audit-count"></span></button>
+          <button type="button" role="tab" id="tab-locked" aria-controls="locked" aria-selected="false" tabindex="-1" hidden>Locked decisions <span class="count" id="locked-count"></span></button>
+        </div>
+        <div class="panel" role="tabpanel" id="peers" aria-labelledby="tab-peers">
+          <div class="panel-head">
+            <p class="hint">Agents on other sites. Nothing is contacted until you allow it.</p>
+            <button type="button" id="add-agent-open">Add external agent</button>
+          </div>
+          <ul id="peer-list" class="peer-list"></ul>
+        </div>
+        <div class="panel" role="tabpanel" id="privacy" aria-labelledby="tab-privacy" hidden>
+          <div class="panel-head">
+            <p class="hint">Sample private details, carried beside your messages and never put in them. Other sites get only the shareable ones, and only after you allow the contact.</p>
+            <button type="button" id="leak-test">Simulate leak attempt</button>
+          </div>
+          <div id="leak-result" class="leak-result" role="status"></div>
+          <div id="firewall"></div>
+        </div>
+        <div class="panel" role="tabpanel" id="activity" aria-labelledby="tab-activity" hidden>
+          <div id="audit"></div>
+        </div>
+        <div class="panel" role="tabpanel" id="locked" aria-labelledby="tab-locked" hidden>
+          <div id="archive"></div>
+        </div>
+      </section>
     </div>
 
     <dialog id="add-agent" class="sheet" aria-labelledby="add-agent-title">
