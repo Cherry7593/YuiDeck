@@ -14,6 +14,8 @@ const gauge = (value) => h("i", { class: "gauge", "aria-hidden": "true", style: 
 
 const MEASURES = { advocate: "Case strength", critic: "Risk severity", judge: "Overall quality" };
 
+const UNSAVED = "This browser could not store the record. Download it before you close the page.";
+
 // The label in front of a log entry.
 const TAGS = { allow: "Consent", deny: "Consent", tool: "Tool", blocked: "Firewall", lock: "Lock", contact: "Contact" };
 export function logTag({ type, decision }) {
@@ -53,9 +55,9 @@ export class View {
     redraw($("#decision"), { question: deck.question, mode: deck.mode, running: deck.running, replaying: this.replaying, locked: Boolean(deck.locked) }, (data) => this.#decision(data));
     this.#balance();
     this.#lanes();
-    redraw($("#verdict"), { epoch: deck.epoch, scorecard: deck.scorecard, locked: deck.locked, replaying: this.replaying, running: deck.running, problem: this.lockProblem }, (data) => this.#verdict(data));
+    redraw($("#verdict"), { epoch: deck.epoch, scorecard: deck.scorecard, locked: deck.locked, replaying: this.replaying, running: deck.running, problem: this.lockProblem, unsaved: deck.unsaved.includes(deck.locked?.sha256) }, (data) => this.#verdict(data));
     redraw($("#notes"), { locked: Boolean(deck.locked), notes: deck.notes, question: deck.question, replaying: this.replaying }, (data) => this.#notes(data));
-    redraw($("#archive"), deck.archive, (archive) => h("ul", { class: "archive" }, archive.map((record) => this.#record(record))));
+    redraw($("#archive"), { archive: deck.archive, unsaved: deck.unsaved }, ({ archive, unsaved }) => h("ul", { class: "archive" }, archive.map((record) => this.#record(record, unsaved.includes(record.sha256)))));
     $("#tab-locked").hidden = !deck.archive.length;
     this.#text("#locked-count", deck.archive.length);
     this.#text("#audit-count", deck.audit.length || "");
@@ -186,7 +188,7 @@ export class View {
     ];
   }
 
-  #verdict({ epoch, scorecard, locked, replaying, running, problem }) {
+  #verdict({ epoch, scorecard, locked, replaying, running, problem, unsaved }) {
     if (!scorecard) return [];
     const verdict = locked?.verdict ?? scorecard.verdict;
     const reveal = this.#isNew(`${epoch}-verdict-${scorecard.verdict}-${scorecard.summary}`) ? " is-new" : "";
@@ -194,7 +196,7 @@ export class View {
     return h("div", { class: `panel scorecard v-${verdict}${reveal}` },
       h("div", { class: "stamp" },
         h("p", { class: "stamp-mark" }, h("span", { "aria-hidden": "true" }, "[ "), VERDICTS[verdict], h("span", { "aria-hidden": "true" }, " ]")),
-        locked ? h("p", { class: "hint" }, locked.sha256 ? "Locked, and listed below" : "Locking") : null,
+        locked ? h("p", { class: "hint" }, !locked.sha256 ? "Locking" : unsaved ? "Locked in this tab only" : "Locked, and listed below") : null,
         reading("Confidence", scorecard.confidence),
         scorecard.evidence === null ? null : reading("Facts known", scorecard.evidence)),
       h("div", { class: "finding" },
@@ -206,6 +208,7 @@ export class View {
       h("div", { class: "verdict-actions" },
         locked || replaying ? null : h("button", { type: "button", class: "primary", "data-key": "lock", disabled: running, onclick: this.on.lock }, "Lock this decision"),
         this.#exports(null, `page-${epoch}`, Boolean(locked && !locked.sha256))),
+      unsaved ? h("div", { class: "row unsaved", role: "alert" }, h("p", { class: "lane-error" }, UNSAVED), h("button", { type: "button", "data-key": "keep", onclick: () => this.on.download(locked) }, "Download JSON")) : null,
       problem ? h("p", { class: "lane-error", role: "alert" }, problem) : null);
   }
 
@@ -229,7 +232,7 @@ export class View {
 
   #notes({ locked, notes, question, replaying }) {
     if (!question || (!notes.length && (replaying || locked))) return [];
-    return h("details", { class: "notes", "data-key": "notes", open: notes.length > 0 },
+    return h("details", { class: "notes", "data-key": notes.length ? "notes" : "no-notes", open: notes.length > 0 },
       h("summary", { "data-key": "notes-summary" }, notes.length ? "Notes and limits" : "Add a note or limit"),
       notes.length ? h("ul", {}, notes.map((note) => h("li", {}, h("span", {}, note.kind === "constraint" ? h("strong", {}, "Limit: ") : null, note.text),
         locked ? null : h("button", { type: "button", class: "quiet", "aria-label": `Remove note: ${note.text}`, onclick: () => this.on.removeNote(note.id) }, "Remove")))) : null,
@@ -238,7 +241,7 @@ export class View {
         h("button", { type: "submit" }, "Add")));
   }
 
-  #record(record) {
+  #record(record, unsaved) {
     const result = h("span", { class: "hint", role: "status" });
     const verify = async () => {
       result.textContent = (await verifyRecord(record)) ? "The record matches its fingerprint" : "The record does not match its fingerprint";
@@ -246,6 +249,7 @@ export class View {
     return h("li", {},
       h("div", {}, h("strong", { class: `mini-stamp v-${record.verdict}` }, VERDICTS[record.verdict]), record.source === "demo" ? h("span", { class: "chip" }, "Demo") : null, h("span", {}, record.question)),
       h("p", { class: "hint" }, `Locked ${new Date(record.locked_at).toLocaleString()}`),
+      unsaved ? h("p", { class: "lane-error" }, UNSAVED) : null,
       h("code", { class: "hash" }, record.sha256 || "Creating fingerprint"),
       h("div", { class: "row" },
         h("button", { type: "button", onclick: verify }, "Verify"),

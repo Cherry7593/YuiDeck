@@ -91,6 +91,7 @@ export class DeckStore {
     this.peers = [];
     this.privateContext = sampleValues();
     this.archive = this.#loadArchive();
+    this.unsaved = []; // fingerprints of records this browser could not store
     this.approval = null;
     this.epoch = 0; // rises with each new decision
     this.noteSequence = 0;
@@ -317,8 +318,10 @@ export class DeckStore {
     this.archive = [...next, ...this.archive.filter((item) => item.source === "demo")];
     try {
       this.storage.setItem(ARCHIVE_KEY, JSON.stringify(next));
+      this.unsaved = []; // next also holds the records that did not fit before
       return { record, saved: true };
     } catch {
+      this.unsaved = [...this.unsaved, record.sha256];
       return { record, saved: false };
     }
   }

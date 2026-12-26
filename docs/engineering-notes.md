@@ -20,7 +20,9 @@
 | 模型校验是异步的，连按两次 Enter 会起两轮 | 页面先丢弃 3 秒内的重复发送，`LiveDeck.streamTurn` 再兜底拒绝 |
 | 多标签页会互相覆盖锁定记录 | 保存前重读并合并，用 Web Locks 串行 |
 | 官方设置区内容高约 900px，重复说明多，抢主视线 | 不改 runtime。外层 CSS 压平边框，`js/app.js` 的 `foldKeyHelp` 把申请 Key 的说明整块移进一个折叠项（节点原样移动，runtime 仍能更新）。未接模型时隐藏重复的徽标与 In use 行。窗口高度低于 680px 且设置展开时，右栏随页面长高 |
-| 官方 `check_site.mjs` 要找到并点击右栏控件 | `#ns-key`、`#ns-apply`、`#ns-input`、`#ns-send` 和 `Actions:` 折叠项必须可见，`tests/published-files.test.mjs` 会检查样式表没有隐藏它们 |
+| 设置和 `Actions:` 同时展开时，聊天区被压到 200px，Send 被裁掉 | `Actions:` 展开时聊天区最小高度 330px，右栏自身可滚动兜底 |
+| 浏览器存不下锁定记录时，提醒只在日志里 | `DeckStore.unsaved` 记下没存上的指纹，裁决卡和 Locked decisions 直接提示下载。它不进记录正文，不影响指纹 |
+| 官方 `check_site.mjs` 要找到并点击右栏控件 | `#ns-key`、`#ns-apply`、`#ns-input`、`#ns-send` 和 `Actions:` 折叠项必须可见，`tests/published-files.test.mjs` 只查样式表有没有直接隐藏它们，父容器裁切等情况要在浏览器里看，或跑官方检查 |
 | 警示黄用多了，主次不分 | 只留给当前主按钮、Revise 印章和三种安全警示的斜纹。正方改用炭灰，右栏按钮用炭黑 |
 | `clip-path` 会连焦点轮廓一起裁掉 | 切角按钮的焦点框画在内侧（负的 `outline-offset`） |
 | 官方详情弹窗是右栏内的 `position: fixed` | `#agent-app` 的祖先不能加 `transform`、`filter` 或 `clip-path` |

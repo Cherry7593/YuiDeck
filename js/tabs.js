@@ -41,5 +41,7 @@ export function startTabs() {
     tab.focus();
   });
   for (const button of document.querySelectorAll("[data-open-tab]")) button.addEventListener("click", () => openTab(button.dataset.openTab));
-  if (location.hash) openTab(location.hash.slice(1));
+  const followHash = () => location.hash && openTab(location.hash.slice(1));
+  window.addEventListener("hashchange", followHash);
+  followHash();
 }

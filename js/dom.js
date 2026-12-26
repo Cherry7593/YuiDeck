@@ -16,17 +16,17 @@ export function h(tag, props = {}, ...children) {
 const signatures = new WeakMap();
 
 // Redraw a section only when its data changed, and keep keyboard focus on the button that
-// had it, the text in its fields and its open details. Each of those has a data-key.
+// had it, the text in its fields and which details are open. Each of those has a data-key.
 export function redraw(container, data, build) {
   const signature = JSON.stringify(data);
   if (signatures.get(container) === signature) return;
   signatures.set(container, signature);
   const key = container.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   const typed = [...container.querySelectorAll("input[data-key]")].map((input) => [input.dataset.key, input.value]);
-  const open = [...container.querySelectorAll("details[open][data-key]")].map((item) => item.dataset.key);
+  const folds = [...container.querySelectorAll("details[data-key]")].map((item) => [item.dataset.key, item.open]);
   const find = (name) => container.querySelector(`[data-key="${CSS.escape(name)}"]`);
   container.replaceChildren(...[build(data)].flat(Infinity).filter(Boolean));
   for (const [name, value] of typed) if (find(name)) find(name).value = value;
-  for (const name of open) find(name)?.setAttribute("open", "");
+  for (const [name, open] of folds) find(name)?.toggleAttribute("open", open);
   if (key) find(key)?.focus();
 }

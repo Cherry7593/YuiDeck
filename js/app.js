@@ -57,6 +57,7 @@ async function startReplay(demo) {
   stopReplay();
   const mine = new AbortController();
   replay = mine;
+  waiting = null;
   view.replaying = demo.id;
   try {
     const playing = playDemo(deck, demo, {
@@ -80,9 +81,12 @@ async function startReplay(demo) {
 
 // --- Live input ----------------------------------------------------------------
 
+let waiting = null; // a question asked for before the live agents loaded
+
 function useLive(text) {
   const input = $("#ns-input");
   $("#live").scrollIntoView({ block: "nearest" });
+  waiting = input ? null : text;
   if (!input) return;
   if (text) input.value = text;
   input.focus();
@@ -345,8 +349,15 @@ $("#add-agent-form").addEventListener("submit", checkPasted);
 
 startTabs();
 
-// Fold the settings a first visit does not need. The runtime's own elements move, whole,
-// into one closed "No key yet?" line, so its code still finds and updates them.
+// Put the runtime's settings in the order a visitor needs them: sign in, or paste a key and
+// save. The elements themselves move, so the runtime still finds and updates them, and Tab
+// follows what the eye sees in every browser.
+function orderSettings() {
+  const all = (selector) => [...document.querySelectorAll(`#agent-app ${selector}`)];
+  $("#agent-app .ns-settings-body")?.prepend(...all(".ns-in-use"), ...all("#ns-connect-openrouter"), ...all("label:has(#ns-key)"), ...all(".ns-start-actions"));
+}
+
+// Fold the help a first visit does not need into one closed "No key yet?" line.
 function foldKeyHelp() {
   const help = $("#agent-app .ns-key-help");
   if (!help) return;
@@ -354,9 +365,12 @@ function foldKeyHelp() {
   const hints = [...document.querySelectorAll("#agent-app .ns-settings-body > .ns-hint:not([id])")].reverse(); // the free route first
   help.before(fold);
   fold.append(...hints, help);
-  // The runtime's opening hint repeats what the buttons beside it say. Later ones matter.
+  // The runtime's opening hint repeats what the buttons beside it say, except for where the
+  // key is kept. Its later hints replace this one.
   const hint = $("#ns-profile-hint");
-  if (hint.textContent.trim().startsWith("To start, ")) hint.textContent = "";
+  if (!hint.textContent.trim().startsWith("To start, ")) return;
+  hint.className = "ns-hint";
+  hint.textContent = "Your key is saved in this browser.";
 }
 
 async function bootLive() {
@@ -387,12 +401,14 @@ async function bootLive() {
     const needsKey = !engine.mockLLM && !engine.publisherFundedLLM && (!engine.byokKey || engine.byokKey === "demo");
     view.live = { ready: true, needsKey, model: engine.modelOverride || engine.callerModel() };
     $("#agent-app").dataset.needsKey = String(needsKey);
+    orderSettings();
     if (needsKey) {
       foldKeyHelp();
       status.replaceChildren("Use your own AI key, or try a demo ", h("span", { class: "when-wide" }, "on the left."), h("span", { class: "when-narrow" }, "above."));
     } else {
       status.textContent = "Your messages go to the AI provider you picked.";
     }
+    if (waiting !== null) useLive(waiting);
     const greeting = $("#ns-msgs .ns-msg.bot");
     if (greeting) {
       greeting.textContent = needsKey

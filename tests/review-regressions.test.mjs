@@ -163,6 +163,21 @@ test("damaged records are left out, and blocked storage is reported", async () =
   assert.match(blocked.audit[0].detail, /could not store/);
 });
 
+test("the page can tell which records were not stored, until a later save holds them", async () => {
+  const saved = new Map();
+  let full = true;
+  const deck = new DeckStore({ storage: { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => { if (full) throw new Error("full"); saved.set(key, value); } } });
+  deck.newDecision("First?");
+  const { record } = await lock(deck);
+  assert.deepEqual(deck.unsaved, [record.sha256]);
+  assert.equal(await verifyRecord(record), true, "the warning is not part of the record");
+  full = false;
+  deck.newDecision("Second?");
+  await lock(deck);
+  assert.deepEqual(deck.unsaved, []);
+  assert.ok(JSON.parse(saved.get(ARCHIVE_KEY)).some((item) => item.sha256 === record.sha256));
+});
+
 test("removing one note leaves the others", () => {
   const deck = new DeckStore();
   deck.newDecision("Move house?");
