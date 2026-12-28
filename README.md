@@ -2,7 +2,7 @@
 
 **Put a decision on the table. Three agents argue it out side by side, and no other site is contacted without your OK.**
 
-YuiDeck is a browser-only app for people facing an everyday choice: quit a job, change how a team works, buy a car. An advocate makes the case for it, a critic attacks it, and a judge scores both and gives a verdict: Go, Revise or Hold. There is no server and no account with us. It is built for the [Open Agentic Web Challenge](https://github.com/cognizant-ai-labs/agentic-web) (MVP Profile 0.3).
+YuiDeck is a browser-only app for people facing an everyday choice: quit a job, change how a team works, buy a car. An advocate makes the case for it, a critic attacks it, and a judge scores both and gives a verdict: Go, Revise or Hold. There is no server and no account with us. It is built for the [Open Agentic Web Challenge](https://github.com/cognizant-ai-labs/agentic-web) (MVP Profile 0.3), live at [cherry7593.github.io/YuiDeck](https://cherry7593.github.io/YuiDeck/), and listed in the official directory ([PR #403](https://github.com/cognizant-ai-labs/agentic-web/pull/403)).
 
 ## Quick demo
 

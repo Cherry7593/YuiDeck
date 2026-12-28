@@ -34,10 +34,11 @@ Saved debates you can reopen when the facts change, and more outside reviewers.
 
 JavaScript, HTML, CSS, the agentic-web browser runtime, OpenRouter, Otari
 
-### Links to add
+### Links
 
-- Live site: add after publishing
-- Source: add after publishing
+- Live site: https://cherry7593.github.io/YuiDeck/
+- Source: https://github.com/Cherry7593/YuiDeck (MIT)
+- Official directory listing: https://github.com/cognizant-ai-labs/agentic-web/pull/403 (merged)
 - Video: add after recording
 
 ## Video storyboard (1:50, screen recording with voice-over, no face)
